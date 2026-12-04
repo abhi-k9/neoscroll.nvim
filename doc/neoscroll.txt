@@ -1,313 +1,255 @@
-*neoscroll.txt*  Smooth scrolling
+*neoscroll.txt*  Smooth scrolling for Neovim                       *neoscroll*
 
 Author: Carles Rafols i Belles
 
+==============================================================================
+Getting started                *neoscroll-introduction* *neoscroll-quickstart*
 
-===============================================================================
-INTRODUCTION                                             *neoscroll-introduction*
-
-Requires Neovim 0.8.0 or later.
-
-The default mappings substitute most of the |scrolling| commands (see
-|neoscroll-default-mappings| for a list of supported motions) to provide
-smooth window scrolling. You can create your own scrolling commands using
-|neoscroll-functions|. You can customize the scrolling behaviour by changing
-the |neoscroll-options| as needed.
-
-
-===============================================================================
-QUICKSTART                                                 *neoscroll-quickstart*
-
-Add the `setup()` function in your init file: >lua
-    -- In init.lua:
-    require('neoscroll').setup()
->vim
-    " In init.vim:
-    lua require('neoscroll').setup()
-
-
-===============================================================================
-FUNCTIONS                                                   *neoscroll-functions*
-
-neoscroll.setup({opts})                                       *neoscroll-setup()*
-    Overwrites the default options with the options in the `opts` table and
-    defines the default mappings. See |neoscroll-options| for a detailed
-    description of each option.
-
-    Example with all the default options: >lua
-        require('neoscroll').setup({
-          mappings = {'<C-u>', '<C-d>', '<C-b>', '<C-f>',
-            '<C-y>', '<C-e>', 'zt', 'zz', 'zb'},
-          hide_cursor = true,
-          stop_eof = true,
-          respect_scrolloff = false,
-          cursor_scrolls_alone = true,
-          center_half_page = false,
-          easing = 'linear',
-          pre_hook = nil,
-          post_hook = nil,
-          performance_mode = false,
-          ignored_events = {'WinScrolled', 'CursorMoved'},
-        })
+Neoscroll requires Neovim 0.8.0 or later. Once it is on 'runtimepath', call
+setup from your init.lua. A lazy.nvim spec with `opts = {}` does this for you.
+>lua
+    require("neoscroll").setup()
 <
-    Example disabling <C-y> and <C-e> default mappings: >lua
-        require('neoscroll').setup({
-          mappings = {'<C-u>', '<C-d>', '<C-b>', '<C-f>', 'zt', 'zz', 'zb'}
-        })
+In init.vim, use `lua require("neoscroll").setup()`.
+
+Press CTRL-D to scroll down or CTRL-U to scroll up. Repeated presses extend a
+scroll. Reversing direction can shorten the remaining distance. To see which
+mapping is active, use `:verbose nmap <C-d>`.
+
+    Built-in keys and timings ........ |neoscroll-default-mappings|
+    Lua API .......................... |neoscroll-functions|
+    Configuration .................... |neoscroll-options|
+    Before and after a scroll ........ |neoscroll-hooks|
+    Performance mode commands ........ |neoscroll-commands|
+    Telescope buffer previews ........ |neoscroll-telescope_scroll_fn|
+
+==============================================================================
+Mappings                                          *neoscroll-default-mappings*
+
+setup() installs these mappings in Normal, Visual and Select modes. Durations
+are in milliseconds before applying |neoscroll-duration_multiplier|.
+
+    Keys             Motion in the target window                    Timing ~
+    CTRL-U / CTRL-D  Move up / down by 'scroll' (usually half)      250 ms
+    CTRL-B / CTRL-F  Move up / down one window height               450 ms
+    CTRL-Y / CTRL-E  Scroll the viewport up / down by 10%           100 ms
+    zt / zz / zb     Align near the top / center / bottom           250 ms¹
+
+    ¹ Time for half a window of travel. See |neoscroll.zz()|.
+
+To animate |gg| and |G|, include them in |neoscroll-mappings|. A custom list
+replaces the default list. This example enables centered half-pages and jumps.
+>lua
+    require("neoscroll").setup({
+      mappings = { "<C-u>", "<C-d>", "gg", "G" },
+      center_half_page = true,
+    })
 <
-    Example disabling all default mappings: >lua
-        require('neoscroll').setup({
-          mappings = {}
-        })
+On initial setup, use `mappings = {}` to define all your own keys.
+
+==============================================================================
+Lua API                                                  *neoscroll-functions*
+
+The functions below are available from `require("neoscroll")`. Animations run
+asynchronously. Use |neoscroll-hooks| for work that depends on completion.
+
+neoscroll.setup([{opts}])              *neoscroll.setup()* *neoscroll-setup()*
+    Apply the supplied |neoscroll-options| and install the selected mappings
+    and performance-mode commands. Omitted settings keep their current values.
+    Calling setup again installs the newly listed keys. Previously installed
+    mappings remain until removed or replaced with Neovim's keymap API.
+
+neoscroll.scroll({lines}, {opts})                         *neoscroll.scroll()*
+    Positive distances scroll down and negative distances scroll up. An
+    integer requests that many rows. A non-integer is multiplied by the
+    target window's height, rounded to the nearest row, with a minimum of one
+    row in its direction. For example, 1 is one row and 0.5 is half a window.
+    A zero distance leaves any active animation alone.
+
+    Pass a table, even if empty. The positional form is deprecated.
+    Available fields in {opts} ~
+      duration     Target time in milliseconds (default 250). The duration
+                   multiplier applies to this value.
+      move_cursor  Move the cursor along with the view (default true). With
+                   false, scroll only the view. Neovim can still move the
+                   cursor to keep it visible or within 'scrolloff'.
+      easing       Per-call curve. Defaults to |neoscroll-easing|.
+      winid        Window ID. Omission or 0 selects the current window when
+                   the call starts. An explicit ID can target another split.
+      info         Optional value passed to both |neoscroll-hooks|.
+
+    To scroll up ten rows, use this call.
+>lua
+    local scroll = require("neoscroll").scroll
+    scroll(-10, { duration = 150 })
 <
-
-neoscroll.scroll({lines}, {opts})                            *neoscroll.scroll()*
-    Scroll a number of lines or a fraction of the current window optionally
-    using an easing function to smooth the start and the end of the scrolling
-    animation.
-
-    Parameters: ~
-      • {lines} (type: `integer|float`)
-          - If `integer`: number of lines to scroll.
-          - If `float`: number of "windows" to scroll (e.g. 0.1 = 10% of the
-              current window's height.
-          - A positive number scrolls downwards (mnemonic: increase line
-              number). A negative number scrolls upwards (mnemonic: decrease
-              line number).
-      • {opts} (type: `table`)
-          Scrolling behaviour options.
-          • {move_cursor} (type: `boolean` default: `true`)
-              Scroll and move the cursor simultaneously. When `true` scrolling
-              downwards will stop when the cursor line is the last line of the
-              file unless |stop_eof| is set to `true`.
-          • {duration} (type: `integer`)
-              Duration of the scrolling animation in milliseconds.
-          • {easing} (type: `string`)
-              name of the easing function to use for the scrolling animation.
-              If no name is passed the easing function defined in `easing`
-              option defined in |neoscroll-setup| will be used. Check
-              |neoscroll-easing-functions| for a list of supported easing
-              function names.
-          • {info} (type: `table`)
-              Optional parameter that will be passed to the |pre_hook| and
-              |post_hook| functions. Useful to differentiate different
-              scrolling animations or to pass additional information to the
-              hook functions.
-          • {winid} (type: `integer`)
-              Identifier of the window to scroll.
-
-    Examples: >lua
-        local scroll = require('neoscroll').scroll
-        -- Scroll 10 lines upwards mimicking <C-d>
-        scroll(-10, {move_cursor=true, duration=300})
-        -- Scroll 'w:scroll' lines downwards mimicking <C-u>
-        scroll(vim.wo.scroll, {move_cursor=true, duration=300})
-        -- Scroll 10% of the window height downwards
-        scroll(0.1, {move_cursor=true, duration=200})
-        -- Scroll only the screen 10% of the window height downwards
-        scroll(0.1, {move_cursor=false, duration=200})
-        -- Scroll 20 lines upwards using the "sine" easing function.
-        scroll(-20, {move_cursor=true, duration=400, easing="sine"})
+    To scroll only the viewport down by a quarter-window, use this call.
+>lua
+    require("neoscroll").scroll(0.25, { move_cursor = false, duration = 120 })
 <
+Page motions                                      *neoscroll-helper-functions*
 
-HELPER FUNCTIONS                                     *neoscroll-helper-functions*
+neoscroll.ctrl_u([{opts}])                                *neoscroll.ctrl_u()*
+neoscroll.ctrl_d([{opts}])                                *neoscroll.ctrl_d()*
+neoscroll.ctrl_b([{opts}])                                *neoscroll.ctrl_b()*
+neoscroll.ctrl_f([{opts}])                                *neoscroll.ctrl_f()*
+    ctrl_u/d use the target window's 'scroll' setting. ctrl_b/f use its full
+    height. All four move the cursor and accept duration, easing, winid and
+    info as in |neoscroll.scroll()|. The helper default is 250 ms. The
+    built-in CTRL-B and CTRL-F mappings explicitly request 450 ms.
 
-The following functions are |neoscroll.scroll()| wrapper functions that
-emulate (neo)vim scrolling motions.
+    For ctrl_u/d, set `center = true` or `false` to override the global
+    |neoscroll-center_half_page| for one motion. Centered half-pages use the
+    native counted command followed by zz to determine the final view.
+>lua
+    vim.keymap.set("n", "<leader>d", function()
+      require("neoscroll").ctrl_d({ center = true, duration = 180 })
+    end, { desc = "Scroll down and center" })
+<
+neoscroll.zt({opts})                                          *neoscroll.zt()*
+neoscroll.zz({opts})                                          *neoscroll.zz()*
+neoscroll.zb({opts})                                          *neoscroll.zb()*
+    Align the cursor line near the top, center or bottom by moving the view.
+    zt and zb take 'scrolloff' into account. Options are listed below.
+      half_win_duration  Time for half a window of travel (default 250 ms).
+                         For a 40-row window, moving 10 rows takes half
+                         this duration.
+      easing, info, winid
+                         As in |neoscroll.scroll()|.
+>lua
+    require("neoscroll").zz({ half_win_duration = 180 })
+<
+neoscroll.gg([{opts}])                                        *neoscroll.gg()*
+neoscroll.G([{opts}])                                          *neoscroll.G()*
+    Animate the native |gg| or |G| destination. Counts select a buffer line,
+    and |CTRL-O| can return to the previous jump position. The duration is
+    independent of file length. Options are duration (default 250 ms), easing,
+    info, winid, and count. If count is omitted, the mapping uses |v:count|.
+    The older half_win_duration field is accepted as a duration for jumps.
+>lua
+    require("neoscroll").G({ count = 42, duration = 120 })
+<
+==============================================================================
+Configuration                                              *neoscroll-options*
 
-                                                             *neoscroll.ctrl_u()*
-                                                             *neoscroll.ctrl_d()*
-                                                             *neoscroll.ctrl_b()*
-                                                             *neoscroll.ctrl_f()*
-neoscroll.{ctrl_u, ctrl_d, ctrl_b, ctrl_f}({opts})
-    |neoscroll.scroll()| wrapper functions that injects the number of `lines`
-    corresponding to the <C-u>, <C-d>, <C-b> and <C-f> respectively.
-    Parameters: ~
-      • {opts} (type: `table`)
-          Scrolling behaviour options.
-          • {move_cursor} (type: `boolean` default: `true`)
-              Scroll and move the cursor simultaneously. When `true` scrolling
-              downwards will stop when the cursor line is the last line of the
-              file unless |stop_eof| is set to `true`.
-          • {duration} (type: `integer`)
-              Duration of the scrolling animation in milliseconds.
-          • {easing} (type: `string`)
-              name of the easing function to use for the scrolling animation.
-              If no name is passed the easing function defined in `easing`
-              option defined in |neoscroll-setup| will be used. Check
-              |neoscroll-easing-functions| for a list of supported easing
-              function names.
-          • {info} (type: `table`)
-              Optional parameter that will be passed to the |pre_hook| and
-              |post_hook| functions. Useful to differentiate different
-              scrolling animations or to pass additional information to the
-              hook functions.
-          • {winid} (type: `integer`)
-              Identifier of the window to scroll.
+Pass any of these fields to |neoscroll.setup()|. Each default below applies
+to a fresh configuration.
 
+mappings                                                  *neoscroll-mappings*
+    List of built-in key names to install. The initial nine keys and their
+    timings are in |neoscroll-default-mappings|. Also accepts "gg" and "G".
+    Use |vim.keymap.set()| for custom key names.
 
-                                                                 *neoscroll.zt()*
-                                                                 *neoscroll.zz()*
-                                                                 *neoscroll.zb()*
-neoscroll.{zt,zz,zb}({opts})
-    |neoscroll.scroll()| wrapper functions to mimic |zt|, |zz| and |zb| scrolling
-    commands.
-    Parameters: ~
-      • {opts} (type: `table`)
-          Scrolling behaviour options.
-          • {half_win_duration} (`integer|float`)
-              The `half_win_duration` argument is the time it would take to
-              scroll half of the window. The `time` argument passed to the
-              `scroll()` function is calculated as: >
-                  half_screen_time * (lines_to_scroll/(window_lines/2))
-<              where `lines_to_scroll` is the number of lines to be scrolled and
-              `window_lines` is the number of lines of the window. This ensures
-              that when there are very few lines to scroll the duration of the
-              scrolling animation is proportionately shorter.
-          • {easing}: name of the easing function to use for the scrolling
-              animation. If no name is passed the easing function defined in
-              `easing` option defined in |neoscroll-setup| will be used. Check
-              |neoscroll-easing-functions| for a list of supported easing
-              function names.
-          • {info} (type: `table`)
-              Optional parameter that will be passed to the |pre_hook| and
-              |post_hook| functions. Useful to differentiate different
-              scrolling animations or to pass additional information to the
-              hook functions.
-          • {winid} (type: `integer`)
-              Identifier of the window to scroll.
+center_half_page                                  *neoscroll-center_half_page*
+    Boolean, default false. Animate the cursor and view together to the result
+    of CTRL-D zz or CTRL-U zz. Repeated presses of the same centered motion
+    extend its destination. See |neoscroll.ctrl_d()|.
 
+duration_multiplier                            *neoscroll-duration_multiplier*
+    Number, default 1.0. Multiply all requested animation durations by this
+    value. For example, 0.5 changes a 250 ms motion to 125 ms.
 
-neoscroll.gg({opts})                                           *neoscroll.gg()*
-neoscroll.G({opts})                                             *neoscroll.G()*
-    Animate the native |gg| or |G| jump in the target window, preserving its
-    jumplist, folds and cursor column. Add "gg" and "G" to your mappings list
-    to enable the keys. A mapping uses |v:count|. Lua callers can pass `count`.
-    Options are `duration` (250 ms by default), `easing`, `info`, and `winid`.
-    The legacy `half_win_duration` is accepted as a duration. Long jumps sample
-    intermediate views within the same time budget as short jumps.
+easing                         *neoscroll-easing* *neoscroll-easing-functions*
+    String, default "linear" (constant progress over time). The ease-out
+    curves start faster and slow toward the destination. Choose "quadratic",
+    "cubic", "quartic", "quintic", "circular" or "sine". A motion can supply
+    its own easing value.
 
+hide_cursor                                            *neoscroll-hide_cursor*
+    Boolean, default true. Temporarily hide the cursor for cursor-moving
+    animations when 'termguicolors' is on and 'guicursor' is nonempty.
 
-===============================================================================
-COMMANDS                                                     *neoscroll-commands*
+stop_eof                                                  *neoscroll-stop_eof*
+    Boolean, default true. On downward relative scrolls that move the cursor,
+    stop moving the viewport once the end of the file is visible.
 
-|NeoscrollEnablePM| / |NeoscrollDisablePM|
-    Enable/disable "Performance Mode" which disables Tree-sitter and regular
-    syntax highlighting while scrolling. Particularly useful for large files,
-    slow machines or heavy regex syntax highlighting.
-    These commands are the same as |NeoscrollEnableBufferPM| and
-    |NeoscrollDisableBufferPM|.
+cursor_scrolls_alone                          *neoscroll-cursor_scrolls_alone*
+    Boolean, default true. Allow the cursor to continue toward the file
+    boundary after the viewport stops. For example, with stop_eof enabled,
+    CTRL-D can still move the cursor to the final line.
 
-|NeoscrollEnableBufferPM| / |NeoscrollDisableBufferPM|
-    Enable/disable "Performance Mode" for the current buffer.
+respect_scrolloff                                *neoscroll-respect_scrolloff*
+    Boolean, default false. Use the effective window 'scrolloff' as a cursor
+    stopping margin at the file boundaries during relative scrolling.
 
-|NeoscrollEnableGlobalPM| / |NeoscrollDisableGlobalePM|
-    Enable/disable "Performance Mode" for all buffers.
+performance_mode                                  *neoscroll-performance_mode*
+    Boolean, default false. Set true to enable performance mode globally.
+    A cursor-moving animation temporarily pauses syntax and active Tree-sitter
+    highlighting for its buffer. The last animation using that buffer releases
+    the change. See |neoscroll-commands| for buffer and global overrides.
 
+ignored_events                                      *neoscroll-ignored_events*
+    List of event names, default { "WinScrolled", "CursorMoved" }. These are
+    added to the global 'eventignore' while an animation runs, so they also
+    affect other windows. Entries already ignored by the user are preserved.
+    Set to {} if another plugin needs to receive these events while scrolling.
 
-===============================================================================
-OPTIONS                                                       *neoscroll-options*
+pre_hook, post_hook                 *neoscroll-pre_hook* *neoscroll-post_hook*
+    Optional callback functions, both unset by default. See |neoscroll-hooks|.
 
-|mappings| (
-    type: `table`,
-    default: `{'<C-u>', '<C-d>', '<C-b>', '<C-f>',`
-              `'<C-y>', '<C-e>', 'zt', 'zz', 'zb'}`
-)
-    All the keys defined in this option will be mapped to their corresponding
-    default scrolling animation. To no map any key pass an empty table (`{}`).
+telescope_scroll_opts                        *neoscroll-telescope_scroll_opts*
+    Table, default { duration = 250 }. Options passed to |neoscroll.scroll()|
+    by |neoscroll-telescope_scroll_fn|. The previewer supplies winid.
 
-|hide_cursor| (type: `boolean`, default: `true`)
-    If 'termguicolors' is set hide the cursor while scrolling.
+==============================================================================
+Hooks                                                        *neoscroll-hooks*
 
-|stop_eof| (type: `boolean`, default: `true`)
-    When `move_cursor` is `true` scrolling downwards will stop when the bottom
-    line of the window is the last line of the file.
+pre_hook(info) runs before a new animation starts moving. post_hook(info)
+runs after its editor state has been released, including on cancellation.
+When repeated inputs extend one session, the hooks receive that session's
+original info. A zero-distance scroll starts no session.
 
-|use_local_scrolloff| (type: `boolean`, default: `false`)
-    Due to the Neovim #13964 bug if the local 'scrolloff' option is not
-    explicitly set it doesn't inherit the global value of the option, instead
-    it stores a garbage (random) value. Therefore Neoscroll cannot make
-    assumptions about what scope to use so it will use the global scope by
-    default unless this option is set to `true`.
+The pre-hook runs in the target window. The post-hook uses that window when
+it still displays the original buffer, otherwise the original buffer if
+loaded, otherwise the current context. Save a window ID for window-local
+cleanup. This example hides 'cursorline' for a custom motion and restores the
+value the window had when the motion began.
+>lua
+    local neoscroll = require("neoscroll")
+    neoscroll.setup({
+      pre_hook = function(info)
+        if type(info) == "table" and info.hide_cursorline then
+          info.winid = vim.api.nvim_get_current_win()
+          info.cursorline = vim.wo.cursorline
+          vim.wo.cursorline = false
+        end
+      end,
+      post_hook = function(info)
+        if type(info) == "table" and info.winid and info.hide_cursorline
+            and vim.api.nvim_win_is_valid(info.winid) then
+          vim.wo[info.winid].cursorline = info.cursorline
+        end
+      end,
+    })
+    vim.keymap.set("n", "<leader>u", function()
+      neoscroll.ctrl_u({ duration = 180, info = { hide_cursorline = true } })
+    end)
+<
+==============================================================================
+Commands                                                  *neoscroll-commands*
 
-|respect_scrolloff| (type: `boolean`, default: `false`)
-    The cursor stops at the scrolloff margin. Try combining this option with
-    either |stop_eof| or |cursor_scrolls_alone| (or both).
+|neoscroll.setup()| registers these commands. An explicit buffer setting
+takes precedence over the global setting.
 
-|cursor_scrolls_alone| (type: `boolean`, default: `true`)
-    The cursor will keep on scrolling even if the window cannot scroll
-    further.
+:NeoscrollEnableBufferPM                            *:NeoscrollEnableBufferPM*
+:NeoscrollDisableBufferPM                          *:NeoscrollDisableBufferPM*
+    Enable or disable performance mode for the current buffer.
 
-*neoscroll-telescope_scroll_fn*
-neoscroll.telescope_scroll_fn
-    Pass this function as `scroll_fn` to Telescope's new_buffer_previewer().
-    Set `telescope_scroll_opts` in setup to supply scroll options for that
-    previewer. The default is { duration = 250 }. See the README for a picker.
+:NeoscrollEnablePM                                        *:NeoscrollEnablePM*
+:NeoscrollDisablePM                                      *:NeoscrollDisablePM*
+    Short forms of the buffer commands.
 
-*neoscroll-center_half_page*
-center_half_page (type: `boolean`, default: `false`)
-    Animate to the cursor and viewport of native <C-d>zz or <C-u>zz in one
-    motion. Set `center` in ctrl_d/ctrl_u options to override it per call.
-    Consecutive presses extend the destination. Counts use native 'scroll'.
+:NeoscrollEnableGlobalPM                            *:NeoscrollEnableGlobalPM*
+:NeoscrollDisableGlobalePM                        *:NeoscrollDisableGlobalePM*
+    Enable or disable the global setting. The disable command is spelled
+    "GlobalePM". :NeoscrollDisablGlobalePM is an older alias.
 
-|duration_multiplier| (type: `float`, default: `1.0`)
-  The duration of all animations will be multiplied by this factor.
-  Increasing/decreasing this value results in slower/faster animations.
+==============================================================================
+Telescope                                      *neoscroll-telescope_scroll_fn*
 
-|easing| (type: `string`, default: `nil`)
-    Name of the easing function to use by default in all scrolling animamtions.
-    `scroll()` that don't provide the optional `easing` argument will use this
-    easing function. If set to `nil` (the default) no easing function will be
-    used in the scrolling animation (constant scrolling speed).
+Pass `require("neoscroll").telescope_scroll_fn` as the scroll_fn field of
+Telescope's new_buffer_previewer(). The helper targets the preview window,
+leaving focus in the picker. Customize timing via
+|neoscroll-telescope_scroll_opts|. The README contains a complete picker.
 
-|pre_hook| (type: `function`, default: `nil`)
-    Function to run before the scrolling animation starts. The function will
-    be called with the `info` parameter which can be optionally passed to
-    `scroll()` (or any of the provided wrappers). This can be used to
-    conditionally run different hooks for different types of scrolling
-    animations.
-
-|post_hook| (type: `function`, default: `nil`)
-    Equivalent to |pre_hook| but the function will run after the scrolling
-    animation ends.
-
-|performance_mode| (type: `boolean`, default: `false`)
-    Enables "Performance Mode" on all buffers.
-
-|ignored_events| (type: `table`, default: `{'WinScrolled', 'CursorMoved'}`)
-    Neoscroll ignores the events in this list during the scrolling animation.
-    Pass an empty table (`{}`) if you do not want any events to be ignored.
-    Note: `WinScrolled` and `CursorMoved` will still trigger a single time at
-    the end of the scrolling animation.
-
-===============================================================================
-EASING FUNCTIONS                                     *neoscroll-easing-functions*
-
-Neoscroll supports the following easing functions:
-  • `quadratic`
-  • `cubic`
-  • `quartic`
-  • `quintic`
-  • `circular`
-  • `sine`
-
-
-===============================================================================
-DEFAULT MAPPINGS                                     *neoscroll-default-mappings*
-
-The following mappings are valid for normal, visual and select mode.
-
-      Key     Function ~
-     <C-u>    scroll(-vim.wo.scroll, true, 350)
-     <C-d>    scroll( vim.wo.scroll, true, 350)
-     <C-b>    scroll(-vim.api.nvim_win_get_height(0), true, 550)
-     <C-f>    scroll( vim.api.nvim_win_get_height(0), true, 550)
-     <C-y>    scroll(-0.10, false, 100)
-     <C-e>    scroll( 0.10, false, 100)
-      zt      zt(200)
-      zz      zz(200)
-      zb      zb(200)
-
-
-===============================================================================
 vim:tw=78:ts=4:et:ft=help:norl:
