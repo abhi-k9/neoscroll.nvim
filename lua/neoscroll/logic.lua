@@ -3,9 +3,9 @@ local config = require("neoscroll.config").opts
 local logic = {}
 
 ---Window rules for when to stop scrolling
----@param data Data
----@param move_cursor any
----@param direction any
+---@param data neoscroll.WindowData
+---@param move_cursor boolean
+---@param direction integer
 ---@return boolean
 local function window_reached_limit(data, move_cursor, direction)
   if data.last_line_visible and direction > 0 then
@@ -28,7 +28,7 @@ local function window_reached_limit(data, move_cursor, direction)
 end
 
 ---Cursor rules for when to stop scrolling
----@param data Data
+---@param data neoscroll.WindowData
 ---@param direction integer
 ---@return boolean
 local function cursor_reached_limit(data, direction)
@@ -47,9 +47,10 @@ local function cursor_reached_limit(data, direction)
   end
 end
 
----Checks if the cursor would be forced to move due to it being within scrolloff
----@param data Data
----@param direction any
+---Neovim can move the cursor as a side effect of scrolling near a margin.
+---Suppress the additional cursor step when that automatic movement applies.
+---@param data neoscroll.WindowData
+---@param direction integer
 ---@return boolean cursor_in_scrolloff
 local function cursor_in_scrolloff(data, direction)
   local scrolloff = data.scrolloff
@@ -64,8 +65,8 @@ local function cursor_in_scrolloff(data, direction)
   end
 end
 
----Check if the window and the cursor can be scrolled further
----@param data Data
+---Decide which native motions to issue for this step from the window snapshot.
+---@param data neoscroll.WindowData
 ---@param move_cursor boolean
 ---@param direction integer
 ---@return boolean window_scrolls Window is allowed to scroll

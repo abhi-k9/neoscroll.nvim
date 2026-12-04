@@ -14,12 +14,16 @@ local easing_functions = {
 
 local scroll = {}
 scroll.__index = scroll
+-- Each window owns one active animation. Its buffer can change while the
+-- window ID stays valid, so each frame checks both against the stored session.
 local active = {}
 
 function scroll.get(winid)
   return active[winid]
 end
 
+-- relative_line and target_line are signed distances from the start of a
+-- relative scroll. Their difference is the remaining distance through the view.
 function scroll.new(winid)
   return setmetatable({ winid = winid, relative_line = 0, target_line = 0 }, scroll)
 end
@@ -35,6 +39,9 @@ end
 
 local hidden_cursor = "a:NeoscrollHiddenCursor"
 
+-- guicursor and eventignore are global. Highlighting belongs to a buffer,
+-- which multiple splits may display. The final user of each resource restores
+-- it, including when a shorter overlapping animation finishes first.
 local cursor_users, saved_cursor = 0, nil
 local event_users = {}
 local highlights = {}
@@ -94,6 +101,8 @@ function scroll:set_up()
     cursor_users = cursor_users + 1
     session.hidden = true
   end
+  -- Count only entries added by Neoscroll. Pre-existing user entries survive
+  -- teardown, and event names shared by active windows stay suppressed.
   local ignored = vim.opt.eventignore:get()
   for _, event in ipairs(config.ignored_events) do
     if event_users[event] then
@@ -117,6 +126,8 @@ end
 function scroll:tear_down()
   local session = self.session
   if not session then return end
+  -- Detach before running user code. A post-hook can immediately start a new
+  -- motion in this same window.
   self.session = nil
   active[self.winid] = nil
   self.timer:stop()
@@ -146,8 +157,11 @@ function scroll:tear_down()
   end
 end
 
--- A one-shot timer leaves at most one frame in Neovim's schedule queue.
--- Replacing the frame also invalidates callbacks already queued by libuv.
+-- Schedule the next one-shot timer after the current frame returns. A queued
+-- callback checks the frame identity so a retargeted animation owns its timer.
+---@param duration number Milliseconds after applying the duration multiplier.
+---@param easing? neoscroll.Easing
+---@param frame fun(progress: number): boolean Receives eased progress from 0 to 1. Return true if work remains.
 function scroll:animate(duration, easing, frame)
   local start = vim.loop.hrtime()
   local curve = easing_functions[easing or config.easing_function or config.easing]
@@ -170,11 +184,11 @@ function scroll:animate(duration, easing, frame)
   render()
 end
 
----scroll one line in the given direction
+---Apply one native scroll step and credit the displayed rows it traversed.
 ---@param lines_to_scroll integer
 ---@param scroll_window boolean
 ---@param scroll_cursor boolean
----@return boolean
+---@return boolean advanced False at a blocked motion or when the view and cursor both stayed put.
 function scroll:scroll_one_line(lines_to_scroll, scroll_window, scroll_cursor)
   local direction = lines_to_scroll > 0 and 1 or -1
   local function move()
@@ -183,6 +197,8 @@ function scroll:scroll_one_line(lines_to_scroll, scroll_window, scroll_cursor)
     local function normal(keys)
       vim.cmd.normal({ bang = true, args = { keys } })
     end
+    -- Scrolling the view can already displace the cursor. Measure its new
+    -- row before using gj/gk to bring it back to the anchor.
     if scroll_window then normal(direction > 0 and ctrl_e or ctrl_y) end
     if scroll_cursor then
       local rows = 1

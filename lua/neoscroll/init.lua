@@ -4,7 +4,7 @@ local logic = require("neoscroll.logic")
 local animations = require("neoscroll.scroll")
 
 
--- Highlight group to hide the cursor
+-- Colorscheme changes can clear the transparent highlight used by guicursor.
 local hl_callback = function()
   vim.api.nvim_set_hl(
     0,
@@ -19,7 +19,8 @@ vim.api.nvim_create_autocmd(
   { group = cursor_group, callback = hl_callback }
 )
 
--- Stop scrolling when changing window focus
+-- Leaving a window cancels its motion. WinClosed also catches a background
+-- preview that disappears without ever receiving focus.
 local teardown_group = vim.api.nvim_create_augroup("NeoscrollTearDown", {})
 local function stop_window(winid)
   local animation = animations.get(winid)
@@ -34,12 +35,12 @@ vim.api.nvim_create_autocmd("WinClosed", {
   callback = function(event) stop_window(tonumber(event.match)) end,
 })
 
--- Helper function to check if a number is a float
 local function is_float(n)
   return math.floor(math.abs(n)) ~= math.abs(n)
 end
 
--- Transforms fraction of window to number of lines
+-- Round fractional window distances symmetrically. Even a tiny nonzero
+-- fraction should move one row in a short split.
 local function get_lines_from_win_fraction(fraction, winid)
   local height_fraction = fraction * vim.api.nvim_win_get_height(winid)
   local lines
@@ -57,12 +58,23 @@ end
 local neoscroll = {}
 neoscroll.signature_warning = true
 
+---@class neoscroll.MotionOpts
+---@field winid? integer Target window ID. Zero or omission selects the current window.
+---@field easing? neoscroll.Easing Overrides the configured curve for this motion.
+---@field info? any Value passed to pre_hook and post_hook.
+
+---@class neoscroll.ScrollOpts: neoscroll.MotionOpts
+---@field duration? number Requested animation time in milliseconds, before duration_multiplier.
+---@field move_cursor? boolean Move the cursor with the viewport. Defaults to true.
+
+---Scroll by signed rows (integer) or a proportion of the target height (non-integer).
+---@overload fun(lines: number, opts: neoscroll.ScrollOpts)
 ---@param lines number
----@param move_cursor boolean | nil | table Scroll the window and the cursor simultaneously
----@param duration number | nil Duration of the animation in milliseconds
----@param easing string | nil Easing function to smooth the animation
----@param info table | nil
----@param winid integer | nil ID of the window to scroll
+---@param move_cursor? boolean|neoscroll.ScrollOpts Legacy callers pass the cursor flag here.
+---@param duration? number
+---@param easing? neoscroll.Easing
+---@param info? any
+---@param winid? integer
 function neoscroll.scroll(lines, move_cursor, duration, easing, info, winid)
   local opts
   if type(move_cursor) == "table" then
@@ -88,21 +100,16 @@ function neoscroll.scroll(lines, move_cursor, duration, easing, info, winid)
   neoscroll.new_scroll(lines, opts)
 end
 
----@class ScrollOpts
----@field move_cursor boolean | nil Scroll the window and the cursor simultaneously
----@field duration number | nil Duration of the animation in milliseconds
----@field easing string | nil Easing function to smooth the animation
----@field info table | nil
----@field winid integer | nil ID of the window to scroll
+---@type neoscroll.ScrollOpts
 local default_scroll_opts = {
   move_cursor = true,
   duration = 250,
   winid = 0,
 }
 
----Scrolling function
----@param lines number Number of lines to scroll or fraction of window to scroll
----@param opts ScrollOpts Scroll options
+---Start a relative scroll or retarget the active one in the same window.
+---@param lines number
+---@param opts neoscroll.ScrollOpts
 function neoscroll.new_scroll(lines, opts)
   if lines == 0 then
     return
@@ -120,9 +127,7 @@ function neoscroll.new_scroll(lines, opts)
   end
   scroll = scroll or animations.new(winid)
   scroll.opts = opts
-  -- Modify animation duration globally
   scroll.opts.duration = config.duration_multiplier * scroll.opts.duration
-  -- If lines is a fraction of the window transform it to lines
   if is_float(lines) then
     lines = get_lines_from_win_fraction(lines, scroll.opts.winid)
   end
@@ -131,14 +136,15 @@ function neoscroll.new_scroll(lines, opts)
     -- Reverse input brakes the current scroll over at most one keypress.
     scroll.target_line = scroll.relative_line - lines
   elseif math.abs(remaining) > 5 * math.abs(lines) or scroll.continuous_scroll then
+    -- Bound the queued distance during key repeat so scrolling winds down
+    -- soon after the user releases the key.
     scroll.continuous_scroll = true
     scroll.target_line = scroll.relative_line + 2 * lines
   else
     scroll.target_line = scroll.target_line + lines
   end
-  -- cursor_win_line is used in scroll:scroll_one_line() to check that the cursor remains
-  -- in the same window line and we correct for it on the fly if required
-  -- This is only relevant when both window_scrolls and cursor_scrolls are true
+  -- Anchor the cursor to a screen row while the view moves. Near a margin,
+  -- use the row Neovim allows under 'scrolloff'.
   local data = window.get_data(scroll.opts.winid)
   local half_window = math.floor(data.window_height / 2)
   if data.scrolloff >= half_window then
@@ -154,6 +160,8 @@ function neoscroll.new_scroll(lines, opts)
   local origin = scroll.relative_line
   local distance = math.abs(scroll:lines_to_scroll())
   local function frame(progress)
+    -- Move the first row immediately. Later frames catch up to elapsed time,
+    -- yielding after 4 ms of row operations so input can run between batches.
     local due = math.min(distance, 1 + math.floor((distance - 1) * progress))
     local deadline = vim.loop.hrtime() + 4000000
     while math.abs(scroll.relative_line - origin) < due do
@@ -182,6 +190,10 @@ function neoscroll.new_scroll(lines, opts)
   end
 end
 
+---@class neoscroll.PageOpts: neoscroll.MotionOpts
+---@field duration? number Requested time in milliseconds.
+---@field center? boolean Override center_half_page for CTRL-U and CTRL-D.
+
 local function page(opts, direction, half)
   opts = vim.tbl_extend("force", opts or {}, { move_cursor = true })
   local winid = opts.winid or 0
@@ -207,16 +219,17 @@ local function page(opts, direction, half)
   neoscroll.scroll(direction * lines, opts)
 end
 
+---@param opts? neoscroll.PageOpts
 function neoscroll.ctrl_u(opts) page(opts, -1, true) end
+---@param opts? neoscroll.PageOpts
 function neoscroll.ctrl_d(opts) page(opts, 1, true) end
+---@param opts? neoscroll.PageOpts
 function neoscroll.ctrl_b(opts) page(opts, -1, false) end
+---@param opts? neoscroll.PageOpts
 function neoscroll.ctrl_f(opts) page(opts, 1, false) end
 
----@class Zopts
----@field half_win_duration number Duration of the animation in milliseconds
----@field easing string | nil Easing function to smooth the animation
----@field info table | nil
----@field winid integer | nil ID of the window to scroll
+---@class neoscroll.AlignOpts: neoscroll.MotionOpts
+---@field half_win_duration? number Time in milliseconds for half a window of travel.
 
 local function align(command, opts, easing, info, winid)
   if type(opts) ~= "table" then
@@ -240,9 +253,17 @@ local function align(command, opts, easing, info, winid)
   })
 end
 
+---@overload fun(opts: neoscroll.AlignOpts)
 function neoscroll.zt(...) align("zt", ...) end
+---@overload fun(opts: neoscroll.AlignOpts)
 function neoscroll.zz(...) align("zz", ...) end
+---@overload fun(opts: neoscroll.AlignOpts)
 function neoscroll.zb(...) align("zb", ...) end
+
+---@class neoscroll.JumpOpts: neoscroll.MotionOpts
+---@field count? integer Destination line. The mapped command uses v:count by default.
+---@field duration? number Time in milliseconds, independent of jump distance.
+---@field half_win_duration? number Legacy fallback for duration.
 
 local function jump(command, opts, easing, info, winid)
   if type(opts) ~= "table" then
@@ -256,9 +277,13 @@ local function jump(command, opts, easing, info, winid)
   }, "jump")
 end
 
+---@overload fun(opts?: neoscroll.JumpOpts)
 function neoscroll.G(...) jump("G", ...) end
+---@overload fun(opts?: neoscroll.JumpOpts)
 function neoscroll.gg(...) jump("gg", ...) end
 
+---Telescope previewer callback. Copy the shared options before adding this
+---picker's window ID so simultaneous pickers can target different previews.
 neoscroll.telescope_scroll_fn = function(self, direction)
   if not self.state then
     return
@@ -287,8 +312,8 @@ local function_mappings = {
 }
 -- stylua: ignore end
 
----Checks that the mappings supplied exists in function_mappings
----@param mappings table
+---Reject unknown built-in keys before installing any mappings.
+---@param mappings string[]
 local function validate_mappings(mappings)
   for _, keymap_key in ipairs(mappings) do
     if function_mappings[keymap_key] == nil then
@@ -303,9 +328,10 @@ local function validate_mappings(mappings)
   end
 end
 
+---Apply configuration and install mappings and commands. See :help neoscroll-options.
+---@param custom_opts? neoscroll.Config
 function neoscroll.setup(custom_opts)
   custom_opts = custom_opts or {}
-  -- Validate supplied mappings
   if custom_opts.mappings ~= nil then
       validate_mappings(custom_opts.mappings)
   end
@@ -320,7 +346,7 @@ function neoscroll.setup(custom_opts)
   vim.cmd("command! NeoscrollDisableBufferPM let b:neoscroll_performance_mode = v:false")
   vim.cmd("command! NeoscrollEnableGlobalPM let g:neoscroll_performance_mode = v:true")
   vim.cmd("command! NeoscrollDisableGlobalePM let g:neoscroll_performance_mode = v:false")
-  ---@type deprecated
+  -- Older configurations may still invoke this spelling.
   vim.cmd("command! NeoscrollDisablGlobalePM let g:neoscroll_performance_mode = v:false")
   if config.performance_mode then
     vim.g.neoscroll_performance_mode = true

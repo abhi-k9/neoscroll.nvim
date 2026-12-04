@@ -19,10 +19,13 @@ local function move(keys, opts, kind)
     animation = nil
   end
   local function plan()
+    -- Extend a repeated half-page from its pending destination. A native jump
+    -- records the visible origin in the jumplist, so plan it from that origin.
     local origin = vim.fn.winsaveview()
     if animation and kind ~= "jump" then vim.fn.winrestview(animation.destination) end
     local ok, err = pcall(vim.cmd.normal, { bang = true, args = { keys } })
     local destination = vim.fn.winsaveview()
+    -- Restore the starting view in the same callback, before any frame draws.
     vim.fn.winrestview(origin)
     if not ok then error(err) end
     return { origin, destination }
@@ -37,6 +40,8 @@ local function move(keys, opts, kind)
   animation.opts = opts
   local function render(progress)
     window.call(winid, function()
+      -- Use the native view verbatim at the endpoint, including the saved
+      -- preferred column and offsets within wrapped lines.
       if progress >= 1 then
         vim.fn.winrestview(destination)
       else

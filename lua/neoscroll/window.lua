@@ -1,4 +1,4 @@
----@class Data
+---@class neoscroll.WindowData
 ---@field win_top_line integer Line number of the topmost line of the window
 ---@field win_bottom_line integer Line number of the bottommost line of the window
 ---@field last_line integer Last line of the file
@@ -42,10 +42,9 @@ function window.scrolloff()
   end
 end
 
--- Collect all the necessary window, buffer and cursor data
--- vim.fn.line("w0") -> if there's a fold returns first line of fold
--- vim.fn.line("w$") -> if there's a fold returns last line of fold
----@return Data
+-- w0 and w$ are buffer line numbers. winline() and screenpos() give display
+-- rows, which can differ in the presence of folds, wrapped or virtual lines.
+---@return neoscroll.WindowData
 local function get_data()
   local t = {
     win_top_line = vim.fn.line("w0"),
@@ -55,6 +54,7 @@ local function get_data()
     window_height = vim.fn.winheight(0),
     cursor_win_line = vim.fn.winline(),
   }
+  -- With smoothscroll, buffer line 1 can be clipped above the viewport.
   t.first_line_visible = t.win_top_line == 1 and (vim.fn.winsaveview().skipcol or 0) == 0
   t.last_line_visible = t.win_bottom_line == t.last_line
   t.win_lines_below_cursor = t.window_height - t.cursor_win_line
@@ -80,9 +80,11 @@ local function get_data()
   return t
 end
 
---- _get_data wrapper
+---Run window-relative Vim functions in the target window's context.
+---@generic T
 ---@param winid integer
----@return Data
+---@param fn fun(): T
+---@return T
 function window.call(winid, fn)
   if winid == 0 or winid == vim.api.nvim_get_current_win() then
     return fn()
@@ -90,6 +92,8 @@ function window.call(winid, fn)
   return vim.api.nvim_win_call(winid, fn)
 end
 
+---@param winid integer
+---@return neoscroll.WindowData
 function window.get_data(winid)
   return window.call(winid, get_data)
 end
