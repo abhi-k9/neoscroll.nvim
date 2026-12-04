@@ -135,6 +135,9 @@ default_scroll_opts = {
 ---@param lines number Number of lines to scroll or fraction of window to scroll
 ---@param opts ScrollOpts Scroll options
 function neoscroll.new_scroll(lines, opts)
+  if lines == 0 then
+    return
+  end
   scroll.opts = vim.tbl_deep_extend("force", default_scroll_opts, opts or {})
   -- Modify animation duration globally
   scroll.opts.duration = config.duration_multiplier * scroll.opts.duration
@@ -143,9 +146,6 @@ function neoscroll.new_scroll(lines, opts)
     lines = get_lines_from_win_fraction(lines, scroll.opts.winid)
   end
   scroll.lines = lines
-  if lines == 0 then
-    return
-  end
   -- If still scrolling just modify the amount of lines to scroll
   -- If the scroll is in the opposite direction and
   -- lines_to_scroll is longer than lines stop smoothly
