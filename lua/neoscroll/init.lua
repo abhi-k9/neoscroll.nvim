@@ -54,50 +54,6 @@ local function get_lines_from_win_fraction(fraction, winid)
   return lines
 end
 
-local function make_scroll_callback(scroll)
-  local session = scroll.session
-  local function step()
-    if not scroll:valid() then scroll:tear_down(); return end
-    local lines_to_scroll = scroll:lines_to_scroll()
-    if lines_to_scroll == 0 then
-      scroll:tear_down()
-      return
-    end
-    local data = window.get_data(scroll.opts.winid)
-    local window_scrolls, cursor_scrolls =
-      logic.who_scrolls(data, scroll.opts.move_cursor, lines_to_scroll)
-    if not window_scrolls and not cursor_scrolls then
-      scroll:tear_down()
-      return
-    end
-
-    if math.abs(lines_to_scroll) > 2 then
-      local next_lines_to_scroll = math.abs(lines_to_scroll) - 2
-      local next_time_step = scroll:compute_time_step(next_lines_to_scroll)
-      -- sets the repeat of the next cycle
-      scroll.timer:set_repeat(next_time_step)
-    end
-    if math.abs(lines_to_scroll) == 0 then
-      scroll:tear_down()
-      return
-    end
-    local success = scroll:scroll_one_line(lines_to_scroll, window_scrolls, cursor_scrolls)
-    local new_lines_to_scroll = scroll:lines_to_scroll()
-    if new_lines_to_scroll == 0 or not success then
-      scroll:tear_down()
-      return
-    end
-  end
-  return function()
-    if scroll.session ~= session then return end
-    local ok, err = pcall(step)
-    if not ok then
-      if scroll.session == session then scroll:tear_down() end
-      error(err)
-    end
-  end
-end
-
 local neoscroll = {}
 neoscroll.signature_warning = true
 
@@ -168,25 +124,15 @@ function neoscroll.new_scroll(lines, opts)
   if is_float(lines) then
     lines = get_lines_from_win_fraction(lines, scroll.opts.winid)
   end
-  scroll.lines = lines
-  -- If still scrolling just modify the amount of lines to scroll
-  -- If the scroll is in the opposite direction and
-  -- lines_to_scroll is longer than lines stop smoothly
-  if scroll.scrolling then
-    local lines_to_scroll = scroll:lines_to_scroll()
-    local opposite_direction = lines_to_scroll * lines < 0
-    local long_scroll = math.abs(lines_to_scroll) - math.abs(lines) > 0
-    if opposite_direction and long_scroll then
-      scroll.target_line = scroll.relative_line - lines
-    elseif scroll.continuous_scroll then
-      scroll.target_line = scroll.relative_line + 2 * lines
-    elseif math.abs(lines_to_scroll) > math.abs(5 * lines) then
-      scroll.continuous_scroll = true
-      scroll.relative_line = scroll.target_line - 2 * lines
-    else
-      scroll.target_line = scroll.target_line + lines
-    end
-    return
+  local remaining = scroll:lines_to_scroll()
+  if remaining * lines < 0 and math.abs(remaining) > math.abs(lines) then
+    -- Reverse input brakes the current scroll over at most one keypress.
+    scroll.target_line = scroll.relative_line - lines
+  elseif math.abs(remaining) > 5 * math.abs(lines) or scroll.continuous_scroll then
+    scroll.continuous_scroll = true
+    scroll.target_line = scroll.relative_line + 2 * lines
+  else
+    scroll.target_line = scroll.target_line + lines
   end
   -- cursor_win_line is used in scroll:scroll_one_line() to check that the cursor remains
   -- in the same window line and we correct for it on the fly if required
@@ -202,33 +148,30 @@ function neoscroll.new_scroll(lines, opts)
   else
     scroll.initial_cursor_win_line = data.cursor_win_line
   end
-  -- Check if the window and the cursor are allowed to scroll in that direction
-  local window_scrolls, cursor_scrolls = logic.who_scrolls(data, scroll.opts.move_cursor, lines)
-  -- If neither the window nor the cursor are allowed to scroll finish early
-  if not window_scrolls and not cursor_scrolls then
-    return
-  end
-  -- Preparation before scrolling starts
-  local function start()
-    scroll:set_up()
-    if not scroll.session then return end
-
-    local lines_to_scroll_abs = math.abs(scroll:lines_to_scroll())
-    local success = scroll:scroll_one_line(lines, window_scrolls, cursor_scrolls)
-    local new_lines_to_scroll = scroll.target_line - scroll.relative_line
-    if new_lines_to_scroll == 0 or not success then
-      scroll:tear_down()
-      return
+  if scroll:lines_to_scroll() == 0 then scroll:tear_down(); return end
+  local origin = scroll.relative_line
+  local distance = math.abs(scroll:lines_to_scroll())
+  local function frame(progress)
+    local due = math.min(distance, 1 + math.floor((distance - 1) * progress))
+    local deadline = vim.loop.hrtime() + 4000000
+    while math.abs(scroll.relative_line - origin) < due do
+      local left = scroll:lines_to_scroll()
+      local geometry = window.get_data(winid)
+      local move_window, move_cursor = logic.who_scrolls(geometry, opts.move_cursor, left)
+      if not (move_window or move_cursor) or not scroll:scroll_one_line(left, move_window, move_cursor) then
+        return false
+      end
+      if not scroll.session or vim.loop.hrtime() >= deadline then break end
     end
-    local time_step = scroll:compute_time_step(lines_to_scroll_abs)
-    local next_time_step = scroll:compute_time_step(lines_to_scroll_abs - 1)
-    local next_next_time_step = scroll:compute_time_step(lines_to_scroll_abs - 2)
-
-    -- Callback function triggered by timer
-    local scroll_callback = make_scroll_callback(scroll)
-    -- Start timer to scroll the rest of the lines
-    scroll.timer:start(time_step, next_time_step, vim.schedule_wrap(scroll_callback))
-    scroll.timer:set_repeat(next_next_time_step)
+    return scroll:lines_to_scroll() ~= 0
+  end
+  local function start()
+    if not scroll.session then
+      local move_window, move_cursor = logic.who_scrolls(data, opts.move_cursor, lines)
+      if not (move_window or move_cursor) then return end
+      scroll:set_up()
+    end
+    if scroll.session then scroll:animate(opts.duration, opts.easing, frame) end
   end
   local ok, err = pcall(start)
   if not ok then

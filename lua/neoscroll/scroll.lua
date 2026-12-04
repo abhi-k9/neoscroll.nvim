@@ -3,16 +3,14 @@ local window = require("neoscroll.window")
 local ctrl_y = vim.api.nvim_replace_termcodes("<C-y>", false, false, true)
 local ctrl_e = vim.api.nvim_replace_termcodes("<C-e>", false, false, true)
 
--- stylua: ignore start
-local easing_function = {
-  quadratic = function(x) return 1 - math.pow(1 - x, 1 / 2) end,
-  cubic = function(x) return 1 - math.pow(1 - x, 1 / 3) end,
-  quartic = function(x) return 1 - math.pow(1 - x, 1 / 4) end,
-  quintic = function(x) return 1 - math.pow(1 - x, 1 / 5) end,
-  circular = function(x) return 1 - math.pow(1 - x * x, 1 / 2) end,
-  sine = function(x) return 2 * math.asin(x) / math.pi end,
+local easing_functions = {
+  quadratic = function(t) return 1 - (1 - t) ^ 2 end,
+  cubic = function(t) return 1 - (1 - t) ^ 3 end,
+  quartic = function(t) return 1 - (1 - t) ^ 4 end,
+  quintic = function(t) return 1 - (1 - t) ^ 5 end,
+  circular = function(t) return math.sqrt(1 - (1 - t) ^ 2) end,
+  sine = function(t) return math.sin(t * math.pi / 2) end,
 }
--- stylua: ignore end
 
 local scroll = {}
 scroll.__index = scroll
@@ -114,7 +112,6 @@ function scroll:set_up()
     session.performance = true
     window.call(self.winid, function() pause_highlighting(session.buf) end)
   end
-  self.target_line = self.lines
 end
 
 function scroll:tear_down()
@@ -149,33 +146,28 @@ function scroll:tear_down()
   end
 end
 
----Compute current time step of animation
----@param lines_to_scroll integer Number of lines left to scroll
----@return integer
-function scroll:compute_time_step(lines_to_scroll)
-  local easing = self.opts.easing or config.easing_function or config.easing
-  local ef = easing_function[easing]
-  -- lines_to_scroll should always be positive
-  -- If there's less than one line to scroll time_step doesn't matter
-  if lines_to_scroll < 1 then
-    return 1000
+-- A one-shot timer leaves at most one frame in Neovim's schedule queue.
+-- Replacing the frame also invalidates callbacks already queued by libuv.
+function scroll:animate(duration, easing, frame)
+  local start = vim.loop.hrtime()
+  local curve = easing_functions[easing or config.easing_function or config.easing]
+  local function render()
+    if self.frame ~= frame or not self.session then return end
+    if not self:valid() then self:tear_down(); return end
+    local elapsed = (vim.loop.hrtime() - start) / 1e6
+    local t = duration > 0 and math.min(1, elapsed / duration) or 1
+    local ok, more = pcall(frame, curve and curve(t) or t)
+    if self.frame ~= frame or not self.session then return end
+    if not ok or not more then
+      self:tear_down()
+      if not ok then error(more) end
+      return
+    end
+    local remaining = duration - (vim.loop.hrtime() - start) / 1e6
+    self.timer:start(math.max(1, math.min(16, math.ceil(remaining))), 0, vim.schedule_wrap(render))
   end
-  local lines_range = math.abs(self.lines)
-  local time_step
-  -- If not yet in range return average time-step
-  if not ef then
-    time_step = math.floor(self.opts.duration / (lines_range - 1) + 0.5)
-  elseif lines_to_scroll >= lines_range then
-    time_step = math.floor(self.opts.duration * ef(1 / lines_range) + 0.5)
-  else
-    local x1 = (lines_range - lines_to_scroll) / lines_range
-    local x2 = (lines_range - lines_to_scroll + 1) / lines_range
-    time_step = math.floor(self.opts.duration * (ef(x2) - ef(x1)) + 0.5)
-  end
-  if time_step == 0 then
-    time_step = 1
-  end
-  return time_step
+  self.frame = frame
+  render()
 end
 
 ---scroll one line in the given direction
