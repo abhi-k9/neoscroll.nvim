@@ -40,6 +40,7 @@ neoscroll.setup({opts})                                       *neoscroll-setup()
           stop_eof = true,
           respect_scrolloff = false,
           cursor_scrolls_alone = true,
+          center_half_page = false,
           easing = 'linear',
           pre_hook = nil,
           post_hook = nil,
@@ -224,6 +225,12 @@ OPTIONS                                                       *neoscroll-options
 |cursor_scrolls_alone| (type: `boolean`, default: `true`)
     The cursor will keep on scrolling even if the window cannot scroll
     further.
+
+*neoscroll-center_half_page*
+center_half_page (type: `boolean`, default: `false`)
+    Animate to the cursor and viewport of native <C-d>zz or <C-u>zz in one
+    motion. Set `center` in ctrl_d/ctrl_u options to override it per call.
+    Consecutive presses extend the destination. Counts use native 'scroll'.
 
 |duration_multiplier| (type: `float`, default: `1.0`)
   The duration of all animations will be multiplied by this factor.

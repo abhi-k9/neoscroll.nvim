@@ -112,8 +112,10 @@ function neoscroll.new_scroll(lines, opts)
   if not vim.api.nvim_win_is_valid(winid) then return end
   opts.winid = winid
   local scroll = animations.get(winid)
-  if scroll and (not scroll:valid() or scroll.opts.move_cursor ~= opts.move_cursor) then
+  if scroll and (not scroll:valid() or scroll.kind or scroll.opts.move_cursor ~= opts.move_cursor) then
     scroll:tear_down()
+    -- A post-hook may already have started a newer motion.
+    if animations.get(winid) then return end
     scroll = nil
   end
   scroll = scroll or animations.new(winid)
@@ -184,6 +186,23 @@ local function page(opts, direction, half)
   opts = vim.tbl_extend("force", opts or {}, { move_cursor = true })
   local winid = opts.winid or 0
   if not vim.api.nvim_win_is_valid(winid) then return end
+  local center = opts.center
+  if center == nil then center = config.center_half_page end
+  -- Inside a screenful of one wrapped line, native half pages account for the
+  -- partially displayed top row and the smoothscroll marker.
+  local wrapped_page = false
+  if half and not center and vim.fn.exists("+smoothscroll") == 1 and vim.wo[winid].smoothscroll and vim.wo[winid].wrap then
+    wrapped_page = window.call(winid, function()
+      return vim.fn.winsaveview().skipcol > 0 or vim.fn.line("w0") == vim.fn.line("w$")
+    end)
+  end
+  if half and (center or wrapped_page) then
+    local key = direction > 0 and "<C-d>" or "<C-u>"
+    local count = vim.v.count > 0 and tostring(vim.v.count) or ""
+    local keys = count .. vim.api.nvim_replace_termcodes(key, true, false, true) .. (center and "zz" or "")
+    require("neoscroll.view").move(keys, opts, center and key .. "zz" or key)
+    return
+  end
   local lines = half and vim.wo[winid].scroll or vim.api.nvim_win_get_height(winid)
   neoscroll.scroll(direction * lines, opts)
 end
