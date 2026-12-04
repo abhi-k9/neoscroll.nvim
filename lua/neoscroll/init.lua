@@ -52,7 +52,8 @@ local function get_lines_from_win_fraction(fraction, winid)
 end
 
 local function make_scroll_callback()
-  return function()
+  local session = scroll.session
+  local function step()
     local lines_to_scroll = scroll:lines_to_scroll()
     if lines_to_scroll == 0 then
       scroll:tear_down()
@@ -81,6 +82,14 @@ local function make_scroll_callback()
     if new_lines_to_scroll == 0 or not success then
       scroll:tear_down()
       return
+    end
+  end
+  return function()
+    if scroll.session ~= session then return end
+    local ok, err = pcall(step)
+    if not ok then
+      if scroll.session == session then scroll:tear_down() end
+      error(err)
     end
   end
 end
@@ -125,9 +134,9 @@ end
 ---@field easing string | nil Easing function to smooth the animation
 ---@field info table | nil
 ---@field winid integer | nil ID of the window to scroll
-default_scroll_opts = {
+local default_scroll_opts = {
   move_cursor = true,
-  time = nil,
+  duration = 250,
   winid = 0,
 }
 
@@ -138,7 +147,11 @@ function neoscroll.new_scroll(lines, opts)
   if lines == 0 then
     return
   end
-  scroll.opts = vim.tbl_deep_extend("force", default_scroll_opts, opts or {})
+  opts = vim.tbl_deep_extend("force", default_scroll_opts, opts or {})
+  if scroll.scrolling and scroll.opts.move_cursor ~= opts.move_cursor then
+    scroll:tear_down()
+  end
+  scroll.opts = opts
   -- Modify animation duration globally
   scroll.opts.duration = config.duration_multiplier * scroll.opts.duration
   -- If lines is a fraction of the window transform it to lines
@@ -186,24 +199,32 @@ function neoscroll.new_scroll(lines, opts)
     return
   end
   -- Preparation before scrolling starts
-  scroll:set_up()
+  local function start()
+    scroll:set_up()
+    if not scroll.session then return end
 
-  local lines_to_scroll_abs = math.abs(scroll:lines_to_scroll())
-  local success = scroll:scroll_one_line(lines, window_scrolls, cursor_scrolls)
-  local new_lines_to_scroll = scroll.target_line - scroll.relative_line
-  if new_lines_to_scroll == 0 or not success then
-    scroll:tear_down()
-    return
+    local lines_to_scroll_abs = math.abs(scroll:lines_to_scroll())
+    local success = scroll:scroll_one_line(lines, window_scrolls, cursor_scrolls)
+    local new_lines_to_scroll = scroll.target_line - scroll.relative_line
+    if new_lines_to_scroll == 0 or not success then
+      scroll:tear_down()
+      return
+    end
+    local time_step = scroll:compute_time_step(lines_to_scroll_abs)
+    local next_time_step = scroll:compute_time_step(lines_to_scroll_abs - 1)
+    local next_next_time_step = scroll:compute_time_step(lines_to_scroll_abs - 2)
+
+    -- Callback function triggered by timer
+    local scroll_callback = make_scroll_callback()
+    -- Start timer to scroll the rest of the lines
+    scroll.timer:start(time_step, next_time_step, vim.schedule_wrap(scroll_callback))
+    scroll.timer:set_repeat(next_next_time_step)
   end
-  local time_step = scroll:compute_time_step(lines_to_scroll_abs)
-  local next_time_step = scroll:compute_time_step(lines_to_scroll_abs - 1)
-  local next_next_time_step = scroll:compute_time_step(lines_to_scroll_abs - 2)
-
-  -- Callback function triggered by timer
-  local scroll_callback = make_scroll_callback()
-  -- Start timer to scroll the rest of the lines
-  scroll.timer:start(time_step, next_time_step, vim.schedule_wrap(scroll_callback))
-  scroll.timer:set_repeat(next_next_time_step)
+  local ok, err = pcall(start)
+  if not ok then
+    scroll:tear_down()
+    error(err)
+  end
 end
 
 ---ctrl-u emulation
