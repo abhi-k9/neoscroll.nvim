@@ -20,7 +20,7 @@ local function move(keys, opts, kind)
   end
   local function plan()
     local origin = vim.fn.winsaveview()
-    if animation then vim.fn.winrestview(animation.destination) end
+    if animation and kind ~= "jump" then vim.fn.winrestview(animation.destination) end
     local ok, err = pcall(vim.cmd.normal, { bang = true, args = { keys } })
     local destination = vim.fn.winsaveview()
     vim.fn.winrestview(origin)

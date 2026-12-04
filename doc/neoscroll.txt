@@ -176,6 +176,16 @@ neoscroll.{zt,zz,zb}({opts})
               Identifier of the window to scroll.
 
 
+neoscroll.gg({opts})                                           *neoscroll.gg()*
+neoscroll.G({opts})                                             *neoscroll.G()*
+    Animate the native |gg| or |G| jump in the target window, preserving its
+    jumplist, folds and cursor column. Add "gg" and "G" to your mappings list
+    to enable the keys. A mapping uses |v:count|. Lua callers can pass `count`.
+    Options are `duration` (250 ms by default), `easing`, `info`, and `winid`.
+    The legacy `half_win_duration` is accepted as a duration. Long jumps sample
+    intermediate views within the same time budget as short jumps.
+
+
 ===============================================================================
 COMMANDS                                                     *neoscroll-commands*
 

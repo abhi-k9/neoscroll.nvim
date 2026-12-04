@@ -14,23 +14,6 @@
 
 local window = {}
 
-function window.get_lines_above(line)
-  local lines_above = 0
-  local first_folded_line = vim.fn.foldclosed(line)
-  if first_folded_line ~= -1 then
-    line = first_folded_line
-  end
-  while line > 1 do
-    lines_above = lines_above + 1
-    line = line - 1
-    first_folded_line = vim.fn.foldclosed(line)
-    if first_folded_line ~= -1 then
-      line = first_folded_line
-    end
-  end
-  return lines_above
-end
-
 -- Calculate lines below the cursor till the EOF skipping folded lines
 function window.get_lines_below(line)
   local last_line = vim.fn.line("$")

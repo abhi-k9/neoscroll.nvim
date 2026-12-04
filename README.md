@@ -69,7 +69,10 @@ Or you can disable all default mappings by passing an empty list:
 ```lua
 require('neoscroll').setup({ mappings = {} })
 ```
-The section below explains how to create your own custom mappings.
+To animate buffer jumps, add `gg` and `G` to your mappings list. Both honor
+native counts and the jumplist. Their animation takes 250 ms by default
+regardless of file length. Use `neoscroll.gg({ duration = 120 })` or
+`neoscroll.G({ duration = 120 })` to customize it.
 
 
 ## Custom mappings

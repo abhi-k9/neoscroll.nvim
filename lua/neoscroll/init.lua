@@ -244,58 +244,20 @@ function neoscroll.zt(...) align("zt", ...) end
 function neoscroll.zz(...) align("zz", ...) end
 function neoscroll.zb(...) align("zb", ...) end
 
----G emulation
----@param half_win_duration number | Zopts Duration of the animation for a scroll of half a window
----@param easing string | nil Easing function to smooth the animation
----@param info table | nil
-function neoscroll.G(half_win_duration, easing, info, winid)
-  if type(half_win_duration) == "table" then
-    local zopts = half_win_duration
-    half_win_duration = zopts.half_win_duration
-    easing = zopts.easing
-    winid = zopts.winid
-    info = zopts.info or {}
+local function jump(command, opts, easing, info, winid)
+  if type(opts) ~= "table" then
+    opts = { duration = opts, easing = easing, info = info, winid = winid }
   end
-  local lines = window.get_lines_below(vim.fn.line("w$"))
-  local window_height = vim.fn.winheight(0)
-  local duration = math.floor(half_win_duration * (math.abs(lines) / (window_height / 2)) + 0.5)
-  info.G = true
-  local opts = {
-    move_cursor = true,
-    duration = duration,
-    easing_name = easing,
-    winid = winid,
-    info = info,
-  }
-  neoscroll.scroll(lines, opts)
+  local count = opts.count or vim.v.count
+  local keys = (count > 0 and tostring(count) or "") .. command
+  require("neoscroll.view").move(keys, {
+    duration = opts.duration or opts.half_win_duration or 250,
+    easing = opts.easing, info = opts.info, winid = opts.winid, move_cursor = true,
+  }, "jump")
 end
 
----gg emulation
----@param half_win_duration number | Zopts Duration of the animation for a scroll of half a window
----@param easing_name string | nil Easing function to smooth the animation
----@param info table | nil
-function neoscroll.gg(half_win_duration, easing, info, winid)
-  if type(half_win_duration) == "table" then
-    local zopts = half_win_duration
-    half_win_duration = zopts.half_win_duration
-    easing = zopts.easing
-    winid = zopts.winid
-    info = zopts.info
-  end
-  local lines = window.get_lines_above(vim.fn.line("w0"))
-  local window_height = vim.fn.winheight(winid)
-  local cursor_win_line = vim.fn.winline()
-  lines = -lines - cursor_win_line
-  local duration = math.floor(half_win_duration * (math.abs(lines) / (window_height / 2)) + 0.5)
-  local opts = {
-    move_cursor = true,
-    duration = duration,
-    easing = easing,
-    winid = winid,
-    info = info,
-  }
-  neoscroll.scroll(lines, opts)
-end
+function neoscroll.G(...) jump("G", ...) end
+function neoscroll.gg(...) jump("gg", ...) end
 
 neoscroll.telescope_scroll_fn = function(self, direction)
   if not self.state then
@@ -320,8 +282,8 @@ local function_mappings = {
   ["zt"]    = function() neoscroll.zt({half_win_duration = 250}) end;
   ["zz"]    = function() neoscroll.zz({half_win_duration = 250}) end;
   ["zb"]    = function() neoscroll.zb({half_win_duration = 250}) end;
-  ["G"]     = function() neoscroll.G({half_win_duration = 250}) end;
-  ["gg"]    = function() neoscroll.gg({half_win_duration = 250}) end;
+  ["G"]     = function() neoscroll.G({duration = 250}) end;
+  ["gg"]    = function() neoscroll.gg({duration = 250}) end;
 }
 -- stylua: ignore end
 
