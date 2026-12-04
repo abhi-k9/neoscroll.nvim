@@ -6,6 +6,8 @@ Author: Carles Rafols i Belles
 ===============================================================================
 INTRODUCTION                                             *neoscroll-introduction*
 
+Requires Neovim 0.8.0 or later.
+
 The default mappings substitute most of the |scrolling| commands (see
 |neoscroll-default-mappings| for a list of supported motions) to provide
 smooth window scrolling. You can create your own scrolling commands using

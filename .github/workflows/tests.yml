@@ -1,0 +1,31 @@
+name: Neovim tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        neovim: [v0.8.0, stable]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: nvim-lua/plenary.nvim
+          ref: 74b06c6c75e4eeb3108ec01852001636d85a932b
+          path: .deps/plenary.nvim
+      - uses: rhysd/action-setup-vim@febef33995d6649302e9d88dda81e071b68f16a7 # v1
+        with:
+          version: ${{ matrix.neovim }}
+          neovim: true
+      - name: Run Plenary specs
+        run: |
+          nvim --version | head -1
+          nvim --headless -i NONE -u NONE --cmd 'set rtp+=.deps/plenary.nvim' \
+            -c 'runtime plugin/plenary.vim' \
+            -c "PlenaryBustedDirectory lua/tests {minimal_init = 'lua/tests/minimal_init.vim'}"

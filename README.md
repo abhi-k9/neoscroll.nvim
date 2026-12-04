@@ -19,16 +19,17 @@ https://user-images.githubusercontent.com/41967813/121818668-7b36c800-cc80-11eb-
 
 
 ## Installation
-You will need neovim 0.5 for this plugin to work. Install it using your favorite plugin manager:
+Requires Neovim 0.8.0 or later. CI runs the suite on 0.8.0 and the current stable release.
+Install the fork using your favorite plugin manager:
 
-- With [Packer](https://github.com/wbthomason/packer.nvim): `use 'karb94/neoscroll.nvim'`
+- With [Packer](https://github.com/wbthomason/packer.nvim): `use 'abhi-k9/neoscroll.nvim'`
 
-- With [vim-plug](https://github.com/junegunn/vim-plug): `Plug 'karb94/neoscroll.nvim'`
+- With [vim-plug](https://github.com/junegunn/vim-plug): `Plug 'abhi-k9/neoscroll.nvim'`
 
 - With [lazy.nvim](https://github.com/folke/lazy.nvim), create the file `~/.config/nvim/lua/plugins/neoscroll.lua`:
     ```lua
     return {
-      "karb94/neoscroll.nvim",
+      "abhi-k9/neoscroll.nvim",
       opts = {},
     }
     ```
