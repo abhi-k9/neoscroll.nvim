@@ -1,7 +1,7 @@
 local config = require("neoscroll.config").opts
 local window = require("neoscroll.window")
 local logic = require("neoscroll.logic")
-local scroll = require("neoscroll.scroll")
+local animations = require("neoscroll.scroll")
 
 
 -- Highlight group to hide the cursor
@@ -21,15 +21,18 @@ vim.api.nvim_create_autocmd(
 
 -- Stop scrolling when changing window focus
 local teardown_group = vim.api.nvim_create_augroup("NeoscrollTearDown", {})
-local teardown_callback = function()
-  if scroll.scrolling then
-    scroll:tear_down()
-  end
+local function stop_window(winid)
+  local animation = animations.get(winid)
+  if animation then animation:tear_down() end
 end
-vim.api.nvim_create_autocmd(
-  { "WinLeave" },
-  { group = teardown_group, callback = teardown_callback }
-)
+vim.api.nvim_create_autocmd("WinLeave", {
+  group = teardown_group,
+  callback = function() stop_window(vim.api.nvim_get_current_win()) end,
+})
+vim.api.nvim_create_autocmd("WinClosed", {
+  group = teardown_group,
+  callback = function(event) stop_window(tonumber(event.match)) end,
+})
 
 -- Helper function to check if a number is a float
 local function is_float(n)
@@ -51,9 +54,10 @@ local function get_lines_from_win_fraction(fraction, winid)
   return lines
 end
 
-local function make_scroll_callback()
+local function make_scroll_callback(scroll)
   local session = scroll.session
   local function step()
+    if not scroll:valid() then scroll:tear_down(); return end
     local lines_to_scroll = scroll:lines_to_scroll()
     if lines_to_scroll == 0 then
       scroll:tear_down()
@@ -148,9 +152,15 @@ function neoscroll.new_scroll(lines, opts)
     return
   end
   opts = vim.tbl_deep_extend("force", default_scroll_opts, opts or {})
-  if scroll.scrolling and scroll.opts.move_cursor ~= opts.move_cursor then
+  local winid = opts.winid == 0 and vim.api.nvim_get_current_win() or opts.winid
+  if not vim.api.nvim_win_is_valid(winid) then return end
+  opts.winid = winid
+  local scroll = animations.get(winid)
+  if scroll and (not scroll:valid() or scroll.opts.move_cursor ~= opts.move_cursor) then
     scroll:tear_down()
+    scroll = nil
   end
+  scroll = scroll or animations.new(winid)
   scroll.opts = opts
   -- Modify animation duration globally
   scroll.opts.duration = config.duration_multiplier * scroll.opts.duration
@@ -215,7 +225,7 @@ function neoscroll.new_scroll(lines, opts)
     local next_next_time_step = scroll:compute_time_step(lines_to_scroll_abs - 2)
 
     -- Callback function triggered by timer
-    local scroll_callback = make_scroll_callback()
+    local scroll_callback = make_scroll_callback(scroll)
     -- Start timer to scroll the rest of the lines
     scroll.timer:start(time_step, next_time_step, vim.schedule_wrap(scroll_callback))
     scroll.timer:set_repeat(next_next_time_step)
@@ -227,33 +237,18 @@ function neoscroll.new_scroll(lines, opts)
   end
 end
 
----ctrl-u emulation
----@param opts ScrollOpts
-function neoscroll.ctrl_u(opts)
-  opts = vim.tbl_deep_extend("force", opts, { move_cursor = true })
-  require("neoscroll").scroll(-vim.wo.scroll, opts)
+local function page(opts, direction, half)
+  opts = vim.tbl_extend("force", opts or {}, { move_cursor = true })
+  local winid = opts.winid or 0
+  if not vim.api.nvim_win_is_valid(winid) then return end
+  local lines = half and vim.wo[winid].scroll or vim.api.nvim_win_get_height(winid)
+  neoscroll.scroll(direction * lines, opts)
 end
 
----ctrl-d emulation
----@param opts ScrollOpts
-function neoscroll.ctrl_d(opts)
-  opts = vim.tbl_deep_extend("force", opts, { move_cursor = true })
-  require("neoscroll").scroll(vim.wo.scroll, opts)
-end
-
----ctrl-b emulation
----@param opts ScrollOpts
-function neoscroll.ctrl_b(opts)
-  opts = vim.tbl_deep_extend("force", opts, { move_cursor = true })
-  require("neoscroll").scroll(-vim.fn.winheight(0), opts)
-end
-
----ctrl-f emulation
----@param opts ScrollOpts
-function neoscroll.ctrl_f(opts)
-  opts = vim.tbl_deep_extend("force", opts, { move_cursor = true })
-  require("neoscroll").scroll(vim.fn.winheight(0), opts)
-end
+function neoscroll.ctrl_u(opts) page(opts, -1, true) end
+function neoscroll.ctrl_d(opts) page(opts, 1, true) end
+function neoscroll.ctrl_b(opts) page(opts, -1, false) end
+function neoscroll.ctrl_f(opts) page(opts, 1, false) end
 
 ---@class Zopts
 ---@field half_win_duration number Duration of the animation in milliseconds
@@ -261,120 +256,31 @@ end
 ---@field info table | nil
 ---@field winid integer | nil ID of the window to scroll
 
-neoscroll.zt_warning = true
----zt emulation
----@param half_win_duration number | Zopts Duration of the animation for a scroll of half a window
----@param easing string | nil Easing function to smooth the animation
----@param info table | nil
-function neoscroll.zt(half_win_duration, easing, info, winid)
-  if type(half_win_duration) == "table" then
-    local zopts = half_win_duration
-    half_win_duration = zopts.half_win_duration
-    easing = zopts.easing
-    winid = zopts.winid
-    info = zopts.info
-  elseif neoscroll.zt_warning then
-    local old_sig = "zt(half_win_duration, easing, info, winid)"
-    local new_sig = "zt(opts)"
-    local warning_msg = "Neoscroll: the function signature " ..
-    old_sig .. " is deprecated in favour of the new " ..
-    new_sig .. " signature. Run `help neoscroll.zt()` for more info"
-    vim.notify(warning_msg, vim.log.levels.WARN, {title = 'Neoscroll'})
-    neoscroll.zt_warning = false
+local function align(command, opts, easing, info, winid)
+  if type(opts) ~= "table" then
+    local warning = command .. "_warning"
+    if neoscroll[warning] ~= false then
+      vim.notify("Neoscroll: use " .. command .. "({ half_win_duration = ms })", vim.log.levels.WARN)
+      neoscroll[warning] = false
+    end
+    opts = { half_win_duration = opts, easing = easing, info = info, winid = winid }
   end
-  local window_height = vim.fn.winheight(0)
-  local win_lines_above_cursor = vim.fn.winline() - 1
-  -- Temporary fix for garbage values in local scrolloff when not set
-  local lines = win_lines_above_cursor - window.scrolloff()
-  if lines == 0 then
-    return
-  end
-  local duration = math.floor(half_win_duration * (math.abs(lines) / (window_height / 2)) + 0.5)
-  local opts = {
-    move_cursor = false,
-    duration = duration,
-    easing_name = easing,
-    winid = winid,
-    info = info,
-  }
-  neoscroll.scroll(lines, opts)
+  winid = opts.winid or 0
+  if not vim.api.nvim_win_is_valid(winid) then return end
+  local data = window.get_data(winid)
+  local row = math.ceil(data.window_height / 2)
+  if command == "zt" then row = data.scrolloff + 1 end
+  if command == "zb" then row = data.window_height - data.scrolloff end
+  local lines = data.cursor_win_line - row
+  local duration = (opts.half_win_duration or 250) * math.abs(lines) / (data.window_height / 2)
+  neoscroll.scroll(lines, {
+    duration = duration, move_cursor = false, easing = opts.easing, info = opts.info, winid = winid,
+  })
 end
 
-neoscroll.zz_warning = true
----zz emulation
----@param half_win_duration number | Zopts Duration of the animation for a scroll of half a window
----@param easing string | nil Easing function to smooth the animation
----@param info table | nil
-function neoscroll.zz(half_win_duration, easing, info, winid)
-  if type(half_win_duration) == "table" then
-    local zopts = half_win_duration
-    half_win_duration = zopts.half_win_duration
-    easing = zopts.easing
-    winid = zopts.winid
-    info = zopts.info
-  elseif neoscroll.zz_warning then
-    local old_sig = "zz(half_win_duration, easing, info, winid)"
-    local new_sig = "zz(opts)"
-    local warning_msg = "Neoscroll: the function signature " ..
-    old_sig .. " is deprecated in favour of the new " ..
-    new_sig .. " signature. Run `help neoscroll.zz()` for more info"
-    vim.notify(warning_msg, vim.log.levels.WARN, {title = 'Neoscroll'})
-    neoscroll.zz_warning = false
-  end
-  local window_height = vim.fn.winheight(0)
-  local lines = vim.fn.winline() - math.ceil(window_height / 2)
-  if lines == 0 then
-    return
-  end
-  local duration = math.floor(half_win_duration * (math.abs(lines) / (window_height / 2)) + 0.5)
-  local opts = {
-    move_cursor = false,
-    duration = duration,
-    easing_name = easing,
-    winid = winid,
-    info = info,
-  }
-  neoscroll.scroll(lines, opts)
-end
-
-neoscroll.zb_warning = true
----zb emulation
----@param half_win_duration number | Zopts Duration of the animation for a scroll of half a window
----@param easing string | nil Easing function to smooth the animation
----@param info table | nil
-function neoscroll.zb(half_win_duration, easing, info, winid)
-  if type(half_win_duration) == "table" then
-    local zopts = half_win_duration
-    half_win_duration = zopts.half_win_duration
-    easing = zopts.easing
-    winid = zopts.winid
-    info = zopts.info
-  elseif neoscroll.zb_warning then
-    local old_sig = "zb(half_win_duration, easing, info, winid)"
-    local new_sig = "zb(opts)"
-    local warning_msg = "Neoscroll: the function signature " ..
-    old_sig .. " is deprecated in favour of the new " ..
-    new_sig .. " signature. Run `help neoscroll.zb()` for more info"
-    vim.notify(warning_msg, vim.log.levels.WARN, {title = 'Neoscroll'})
-    neoscroll.zb_warning = false
-  end
-  local window_height = vim.fn.winheight(0)
-  local lines_below_cursor = window_height - vim.fn.winline()
-  -- Temporary fix for garbage values in local scrolloff when not set
-  local lines = -lines_below_cursor + window.scrolloff()
-  if lines == 0 then
-    return
-  end
-  local duration = math.floor(half_win_duration * (math.abs(lines) / (window_height / 2)) + 0.5)
-  local opts = {
-    move_cursor = false,
-    duration = duration,
-    easing_name = easing,
-    winid = winid,
-    info = info,
-  }
-  neoscroll.scroll(lines, opts)
-end
+function neoscroll.zt(...) align("zt", ...) end
+function neoscroll.zz(...) align("zz", ...) end
+function neoscroll.zb(...) align("zb", ...) end
 
 ---G emulation
 ---@param half_win_duration number | Zopts Duration of the animation for a scroll of half a window

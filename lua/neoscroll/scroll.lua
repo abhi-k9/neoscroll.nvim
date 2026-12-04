@@ -1,4 +1,5 @@
 local config = require("neoscroll.config").opts
+local window = require("neoscroll.window")
 local ctrl_y = vim.api.nvim_replace_termcodes("<C-y>", false, false, true)
 local ctrl_e = vim.api.nvim_replace_termcodes("<C-e>", false, false, true)
 
@@ -27,20 +28,21 @@ local function create_scroll_func(scroll_args, winid)
   end
 end
 
-local scroll = {
-  target_line = 0,
-  relative_line = 0,
-  initial_cursor_win_line = nil,
-  scrolling = false,
-  continuous_scroll = false,
-  timer = vim.loop.new_timer(),
-}
+local scroll = {}
+scroll.__index = scroll
+local active = {}
 
-function scroll:new(lines, opts)
-  local o = { lines = lines, opts = opts }
-  setmetatable(o, self)
-  self.__index = self
-  return o
+function scroll.get(winid)
+  return active[winid]
+end
+
+function scroll.new(winid)
+  return setmetatable({ winid = winid, relative_line = 0, target_line = 0 }, scroll)
+end
+
+function scroll:valid()
+  return vim.api.nvim_win_is_valid(self.winid)
+    and vim.api.nvim_win_get_buf(self.winid) == self.session.buf
 end
 
 function scroll:lines_to_scroll()
@@ -49,26 +51,73 @@ end
 
 local hidden_cursor = "a:NeoscrollHiddenCursor"
 
--- Remember only changes made by this animation. Hooks and other plugins may
--- change unrelated options while the timer is running.
+local cursor_users, saved_cursor = 0, nil
+local event_users = {}
+local highlights = {}
+
+local function pause_highlighting(buf)
+  if highlights[buf] then
+    highlights[buf].users = highlights[buf].users + 1
+    return
+  end
+  local state = { users = 1, syntax = vim.bo[buf].syntax }
+  highlights[buf] = state
+  vim.bo[buf].syntax = "OFF"
+  local highlighter = vim.treesitter.highlighter.active[buf]
+  if highlighter then
+    if vim.treesitter.stop then
+      state.language = highlighter.tree:lang()
+      vim.treesitter.stop(buf)
+    elseif vim.fn.exists(":TSBufDisable") == 2 then
+      vim.cmd("TSBufDisable highlight")
+      state.legacy = true
+    end
+  end
+end
+
+local function resume_highlighting(buf)
+  local state = highlights[buf]
+  state.users = state.users - 1
+  if state.users > 0 then return end
+  highlights[buf] = nil
+  if not vim.api.nvim_buf_is_loaded(buf) then return end
+  if vim.bo[buf].syntax == "OFF" then vim.bo[buf].syntax = state.syntax end
+  if state.language and not vim.treesitter.highlighter.active[buf] then
+    vim.treesitter.start(buf, state.language)
+  elseif state.legacy then
+    vim.api.nvim_buf_call(buf, function() vim.cmd("TSBufEnable highlight") end)
+  end
+end
+
 function scroll:set_up()
-  local session = { buf = vim.api.nvim_get_current_buf(), events = {}, info = self.opts.info }
+  local session = { buf = vim.api.nvim_win_get_buf(self.winid), events = {}, info = self.opts.info }
   self.session = session
+  active[self.winid] = self
   self.scrolling = true
+  self.timer = vim.loop.new_timer()
   if config.pre_hook then
-    config.pre_hook(session.info)
+    window.call(self.winid, function() config.pre_hook(session.info) end)
   end
   if self.session ~= session then return end
   session.post_hook = config.post_hook
+  if not self:valid() then self:tear_down(); return end
 
   if config.hide_cursor and self.opts.move_cursor and vim.o.termguicolors and vim.o.guicursor ~= "" then
-    session.guicursor = vim.o.guicursor
-    vim.o.guicursor = hidden_cursor
+    if cursor_users == 0 then
+      saved_cursor = vim.o.guicursor
+      vim.o.guicursor = hidden_cursor
+    end
+    cursor_users = cursor_users + 1
+    session.hidden = true
   end
   local ignored = vim.opt.eventignore:get()
   for _, event in ipairs(config.ignored_events) do
-    if not vim.tbl_contains(ignored, event) and not vim.tbl_contains(ignored, "all") then
+    if event_users[event] then
+      event_users[event] = event_users[event] + 1
+      table.insert(session.events, event)
+    elseif not vim.tbl_contains(ignored, event) and not vim.tbl_contains(ignored, "all") then
       vim.opt.eventignore:append(event)
+      event_users[event] = 1
       table.insert(session.events, event)
     end
   end
@@ -76,18 +125,8 @@ function scroll:set_up()
   local performance_mode = vim.b[session.buf].neoscroll_performance_mode
   if performance_mode == nil then performance_mode = vim.g.neoscroll_performance_mode end
   if performance_mode and self.opts.move_cursor then
-    session.syntax = vim.bo[session.buf].syntax
-    vim.bo[session.buf].syntax = "OFF"
-    local highlighter = vim.treesitter.highlighter.active[session.buf]
-    if highlighter then
-      if vim.treesitter.stop then
-        session.language = highlighter.tree:lang()
-        vim.treesitter.stop(session.buf)
-      elseif vim.fn.exists(":TSBufDisable") == 2 then
-        vim.cmd("TSBufDisable highlight")
-        session.legacy_highlight = true
-      end
-    end
+    session.performance = true
+    window.call(self.winid, function() pause_highlighting(session.buf) end)
   end
   self.target_line = self.lines
 end
@@ -96,26 +135,32 @@ function scroll:tear_down()
   local session = self.session
   if not session then return end
   self.session = nil
+  active[self.winid] = nil
   self.timer:stop()
-  self.relative_line = 0
-  self.target_line = 0
+  self.timer:close()
   self.scrolling = false
-  self.continuous_scroll = false
-  if session.guicursor and vim.o.guicursor == hidden_cursor then
-    vim.o.guicursor = session.guicursor
+  if session.hidden then
+    cursor_users = cursor_users - 1
+    if cursor_users == 0 and vim.o.guicursor == hidden_cursor then vim.o.guicursor = saved_cursor end
   end
-  if #session.events > 0 then vim.opt.eventignore:remove(session.events) end
-  if vim.api.nvim_buf_is_loaded(session.buf) then
-    if session.syntax and vim.bo[session.buf].syntax == "OFF" then
-      vim.bo[session.buf].syntax = session.syntax
-    end
-    if session.language and not vim.treesitter.highlighter.active[session.buf] then
-      vim.treesitter.start(session.buf, session.language)
-    elseif session.legacy_highlight then
-      vim.api.nvim_buf_call(session.buf, function() vim.cmd("TSBufEnable highlight") end)
+  for _, event in ipairs(session.events) do
+    event_users[event] = event_users[event] - 1
+    if event_users[event] == 0 then
+      event_users[event] = nil
+      vim.opt.eventignore:remove(event)
     end
   end
-  if session.post_hook then session.post_hook(session.info) end
+  if session.performance then resume_highlighting(session.buf) end
+  if session.post_hook then
+    local hook = function() session.post_hook(session.info) end
+    if vim.api.nvim_win_is_valid(self.winid) and vim.api.nvim_win_get_buf(self.winid) == session.buf then
+      window.call(self.winid, hook)
+    elseif vim.api.nvim_buf_is_loaded(session.buf) then
+      vim.api.nvim_buf_call(session.buf, hook)
+    else
+      hook()
+    end
+  end
 end
 
 ---Compute current time step of animation

@@ -89,12 +89,15 @@ end
 --- _get_data wrapper
 ---@param winid integer
 ---@return Data
-function window.get_data(winid)
-  if winid == 0 then
-    return get_data()
-  else
-    return vim.api.nvim_win_call(winid, get_data)
+function window.call(winid, fn)
+  if winid == 0 or winid == vim.api.nvim_get_current_win() then
+    return fn()
   end
+  return vim.api.nvim_win_call(winid, fn)
+end
+
+function window.get_data(winid)
+  return window.call(winid, get_data)
 end
 
 return window
