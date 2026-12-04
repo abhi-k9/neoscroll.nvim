@@ -72,12 +72,23 @@ local function get_data()
     window_height = vim.fn.winheight(0),
     cursor_win_line = vim.fn.winline(),
   }
-  t.first_line_visible = t.win_top_line == 1
+  t.first_line_visible = t.win_top_line == 1 and (vim.fn.winsaveview().skipcol or 0) == 0
   t.last_line_visible = t.win_bottom_line == t.last_line
   t.win_lines_below_cursor = t.window_height - t.cursor_win_line
   t.win_lines_above_cursor = t.cursor_win_line - 1
   if t.last_line_visible then
-    t.lines_below_cursor = window.get_lines_below(vim.fn.line("."))
+    -- screenpos includes wrapped rows, concealment, folds and virtual lines.
+    local end_col = math.max(1, vim.fn.col({ t.last_line, "$" }) - 1)
+    local last_row = vim.fn.screenpos(0, t.last_line, end_col).row
+    if last_row > 0 then
+      local cursor_row = vim.fn.screenpos(0, vim.fn.line("."), vim.fn.col(".")).row
+      t.lines_below_cursor = math.max(0, last_row - cursor_row)
+    else
+      t.lines_below_cursor = window.get_lines_below(vim.fn.line("."))
+      if vim.wo.wrap and vim.fn.foldclosed(t.last_line) == -1 then
+        t.last_line_visible = false
+      end
+    end
     t.win_bottom_line_eof = t.lines_below_cursor == t.win_lines_below_cursor
   else
     t.lines_below_cursor = t.win_lines_below_cursor

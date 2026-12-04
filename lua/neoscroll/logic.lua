@@ -37,7 +37,7 @@ local function cursor_reached_limit(data, direction)
       return true
     end
     return data.win_lines_above_cursor == 0
-  elseif data.last_line_visible then
+  elseif data.last_line_visible and direction > 0 then
     if config.respect_scrolloff and data.lines_below_cursor <= data.scrolloff then
       return true
     end

@@ -14,20 +14,6 @@ local easing_function = {
 }
 -- stylua: ignore end
 
-local function create_scroll_func(scroll_args, winid)
-  local scroll_func = function()
-    vim.cmd.normal({ bang = true, args = { scroll_args } })
-  end
-  -- Avoid vim.api.nvim_win_call if we don't need it
-  if winid == 0 then
-    return scroll_func
-  else
-    return function()
-      vim.api.nvim_win_call(winid, scroll_func)
-    end
-  end
-end
-
 local scroll = {}
 scroll.__index = scroll
 local active = {}
@@ -198,59 +184,36 @@ end
 ---@param scroll_cursor boolean
 ---@return boolean
 function scroll:scroll_one_line(lines_to_scroll, scroll_window, scroll_cursor)
-  if lines_to_scroll == 0 then
-    error("lines_to_scroll cannot be zero")
-  end
-  local initial_winline = vim.api.nvim_win_call(self.opts.winid, vim.fn.winline)
-  local initial_cursor_line = vim.api.nvim_win_get_cursor(self.opts.winid)[1]
-  local cursor_scroll_cmd = lines_to_scroll > 0 and "gj" or "gk"
-  local cursor_scroll_args = scroll_cursor and cursor_scroll_cmd or ""
-  local window_scroll_cmd = lines_to_scroll > 0 and ctrl_e or ctrl_y
-  local window_scroll_args = scroll_window and window_scroll_cmd or ""
-  local scroll_args = window_scroll_args .. cursor_scroll_args
-  local one_line_scroll = create_scroll_func(scroll_args, self.opts.winid)
-  local success, _ = pcall(one_line_scroll) ---@diagnostic disable-line
-  if not success then
-    return false
-  end
-  local scrolled_lines = lines_to_scroll > 0 and 1 or -1
-
-  if scroll_cursor and scroll_window then
-    -- Correct for wrapped lines
-    local winline = vim.api.nvim_win_call(self.opts.winid, vim.fn.winline)
-    local lines_behind = winline - self.initial_cursor_win_line
-    if lines_to_scroll > 0 then
-      lines_behind = -lines_behind
+  local direction = lines_to_scroll > 0 and 1 or -1
+  local function move()
+    local before = vim.fn.winsaveview()
+    local row = vim.fn.winline()
+    local function normal(keys)
+      vim.cmd.normal({ bang = true, args = { keys } })
     end
-    if lines_behind > 0 then
-      local cursor_args = string.rep(cursor_scroll_cmd, lines_behind)
-      local catchup_scroll = create_scroll_func(cursor_args, self.opts.winid)
-      local success, _ = pcall(catchup_scroll) ---@diagnostic disable-line
-      if not success then
-        return false
+    if scroll_window then normal(direction > 0 and ctrl_e or ctrl_y) end
+    if scroll_cursor then
+      local rows = 1
+      if scroll_window then
+        rows = direction * (self.initial_cursor_win_line - vim.fn.winline())
+      end
+      if rows > 0 then
+        normal(tostring(rows) .. (direction > 0 and "gj" or "gk"))
       end
     end
+    local after = vim.fn.winsaveview()
+    local cursor_moved = before.lnum ~= after.lnum or before.col ~= after.col or before.coladd ~= after.coladd
+    local view_moved = before.topline ~= after.topline or before.skipcol ~= after.skipcol
+      or before.topfill ~= after.topfill
+    if not cursor_moved and not view_moved then return 0 end
+    -- A stationary cursor is a screen-row reference when a wrapped line or
+    -- virtual text moves through the viewport in a single native scroll.
+    if not cursor_moved then return math.max(1, math.abs(vim.fn.winline() - row)) end
+    return 1
   end
-
-  -- If the cursor is still on the same line we can use the change in window line
-  -- to calculate the lines we have scrolled more accurately (not affected by wrapped lines)
-  local cursor_line = vim.api.nvim_win_get_cursor(self.opts.winid)[1]
-  if cursor_line == initial_cursor_line  then
-    local final_winline = vim.api.nvim_win_call(self.opts.winid, vim.fn.winline)
-    scrolled_lines = initial_winline - final_winline
-  end
-
-  -- If we have past our target line (e.g. when forced by  wrapped lines) set lines_to_scroll
-  -- to 1 to trigger scroll:tear_down(). Otherwise it will start scrolling backwards and
-  -- potentially run into an infinite loop
-  local new_relative_line = self.relative_line + scrolled_lines
-  local new_lines_to_scroll = self.target_line - new_relative_line
-  local target_overshot = lines_to_scroll * new_lines_to_scroll < 0
-  if target_overshot then
-    self.relative_line = self.target_line
-  else
-    self.relative_line = self.relative_line + scrolled_lines
-  end
+  local ok, rows = pcall(window.call, self.winid, move)
+  if not ok or rows == 0 then return false end
+  self.relative_line = self.relative_line + direction * math.min(rows, math.abs(lines_to_scroll))
   return true
 end
 
