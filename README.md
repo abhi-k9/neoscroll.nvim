@@ -179,6 +179,30 @@ Keep in mind that the `info` variable is not restricted to a string. It can
 also be a table with multiple key-pair values.
 
 
+## Telescope buffer previews
+
+Pass `neoscroll.telescope_scroll_fn` to a custom Telescope buffer previewer.
+For example, this opens the buffers picker with an animated preview:
+
+```lua
+local previewers = require("telescope.previewers")
+local conf = require("telescope.config").values
+local previewer = previewers.new_buffer_previewer({
+  scroll_fn = require("neoscroll").telescope_scroll_fn,
+  define_preview = function(self, entry)
+    local path = require("telescope.from_entry").path(entry, true, false)
+    if path and path ~= "" then
+      conf.buffer_previewer_maker(path, self.state.bufnr, { winid = self.state.winid })
+    end
+  end,
+})
+require("telescope.builtin").buffers({ previewer = previewer })
+```
+
+Set `telescope_scroll_opts = { duration = 150, easing = "sine" }` in Neoscroll
+setup to customize preview scrolling. The helper targets the preview window
+while keyboard focus stays in the picker.
+
 ## Known issues
 * `<C-u>`, `<C-d>`, `<C-b>`, `<C-f>` mess up macros
 ([issue](https://github.com/karb94/neoscroll.nvim/issues/9)).

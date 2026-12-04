@@ -236,6 +236,12 @@ OPTIONS                                                       *neoscroll-options
     The cursor will keep on scrolling even if the window cannot scroll
     further.
 
+*neoscroll-telescope_scroll_fn*
+neoscroll.telescope_scroll_fn
+    Pass this function as `scroll_fn` to Telescope's new_buffer_previewer().
+    Set `telescope_scroll_opts` in setup to supply scroll options for that
+    previewer. The default is { duration = 250 }. See the README for a picker.
+
 *neoscroll-center_half_page*
 center_half_page (type: `boolean`, default: `false`)
     Animate to the cursor and viewport of native <C-d>zz or <C-u>zz in one
