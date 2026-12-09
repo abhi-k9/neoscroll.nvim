@@ -1,3 +1,5 @@
+-- Place the cursor in the middle of the first screen (ggM). Over seven
+-- ordinary lines the cursor and top buffer line should travel together.
 local function scroll_win_cursor()
   local neoscroll = require("neoscroll")
   local time = 100

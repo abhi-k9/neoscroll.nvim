@@ -9,6 +9,8 @@ describe("centered half pages", function()
     n.setup({ center_half_page = true })
   end)
 
+  -- Start off-center in each direction. Run the unmapped keys once to get
+  -- the expected full view, then replay the animated motion from the same view.
   for _, case in ipairs({ { "ctrl_d", "<C-d>", 2 }, { "ctrl_u", "<C-u>", 15 } }) do
     it("matches the cursor and viewport of " .. case[2] .. "zz", function()
       vim.fn.winrestview({ lnum = 80, topline = 81 - case[3] })

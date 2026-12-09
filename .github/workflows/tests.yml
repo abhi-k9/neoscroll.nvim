@@ -14,6 +14,8 @@ jobs:
         neovim: [v0.8.0, stable]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # Keep the test harness beside the plugin source at a revision that
+      # runs on the oldest Neovim in the matrix as well as on stable.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: nvim-lua/plenary.nvim

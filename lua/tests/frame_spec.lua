@@ -10,6 +10,8 @@ describe("elapsed-time scrolling", function()
   end)
 
   it("batches 1000 lines in substantially less than one millisecond per line", function()
+    -- One timer tick per line would take at least a second. Allow scheduler
+    -- jitter while keeping the timeout below that threshold.
     neoscroll.scroll(1000, { duration = 100 })
     assert.is_true(vim.wait(800, function() return not animations.get(api.nvim_get_current_win()) end))
     assert.equals(1050, vim.fn.line("."))

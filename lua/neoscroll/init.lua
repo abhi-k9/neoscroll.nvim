@@ -1,3 +1,5 @@
+-- Public entry point. Mappings and integrations call the helpers in this
+-- module. Relative motions request rows, while jumps animate a saved view.
 local config = require("neoscroll.config").opts
 local window = require("neoscroll.window")
 local logic = require("neoscroll.logic")
@@ -115,10 +117,14 @@ function neoscroll.new_scroll(lines, opts)
     return
   end
   opts = vim.tbl_deep_extend("force", default_scroll_opts, opts or {})
+  -- In the Neovim API, 0 means the window that is current at the time of the
+  -- call. Keep its actual ID so later frames still address the same split.
   local winid = opts.winid == 0 and vim.api.nvim_get_current_win() or opts.winid
   if not vim.api.nvim_win_is_valid(winid) then return end
   opts.winid = winid
   local scroll = animations.get(winid)
+  -- Relative input can extend an existing row target. A saved-view motion
+  -- (kind is set) or a change to move_cursor needs a fresh session.
   if scroll and (not scroll:valid() or scroll.kind or scroll.opts.move_cursor ~= opts.move_cursor) then
     scroll:tear_down()
     -- A post-hook may already have started a newer motion.
@@ -166,6 +172,8 @@ function neoscroll.new_scroll(lines, opts)
     local deadline = vim.loop.hrtime() + 4000000
     while math.abs(scroll.relative_line - origin) < due do
       local left = scroll:lines_to_scroll()
+      -- Even within one frame, a single step can expose EOF or put the
+      -- cursor inside 'scrolloff'. Recheck before issuing the next motion.
       local geometry = window.get_data(winid)
       local move_window, move_cursor = logic.who_scrolls(geometry, opts.move_cursor, left)
       if not (move_window or move_cursor) or not scroll:scroll_one_line(left, move_window, move_cursor) then
@@ -243,6 +251,8 @@ local function align(command, opts, easing, info, winid)
   winid = opts.winid or 0
   if not vim.api.nvim_win_is_valid(winid) then return end
   local data = window.get_data(winid)
+  -- The gap between the cursor's current and desired screen rows is how
+  -- far to move the viewport. Longer gaps get proportionally more time.
   local row = math.ceil(data.window_height / 2)
   if command == "zt" then row = data.scrolloff + 1 end
   if command == "zb" then row = data.window_height - data.scrolloff end
@@ -270,6 +280,8 @@ local function jump(command, opts, easing, info, winid)
     opts = { duration = opts, easing = easing, info = info, winid = winid }
   end
   local count = opts.count or vim.v.count
+  -- An absent count must stay absent. In particular, G means the last line
+  -- and 1G means the first.
   local keys = (count > 0 and tostring(count) or "") .. command
   require("neoscroll.view").move(keys, {
     duration = opts.duration or opts.half_win_duration or 250,

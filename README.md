@@ -142,15 +142,57 @@ still running. This can change where the next command lands. [Upstream issue #9]
 
 ## Development
 
-The entry point in `lua/neoscroll/init.lua` converts a mapping into a motion.
-For relative scrolling, `window.lua` measures the target window and
-`logic.lua` decides whether the viewport, cursor, or both can advance.
-`view.lua` handles motions with a native destination, such as a counted jump.
-Both paths use the window-specific timer and cleanup in `scroll.lua`.
+### Try a local change
 
-From the repository root, run `just test` with Neovim and plenary.nvim on the
-runtime path. CI runs the headless suite on Neovim 0.8.0 and stable.
-[Test workflow](.github/workflows/tests.yml)
+From the root of your clone, open this README with the checkout on Neovim's
+runtime path. This loads the local code with a clean configuration. Press
+`<C-d>` to try the half-page mapping. Quit and rerun after editing Lua files.
+
+```sh
+nvim -u NONE -i NONE --cmd 'set rtp^=.' -c 'lua require("neoscroll").setup()' README.md
+```
+
+### Follow a keypress
+
+1. Start with `setup()` and `ctrl_d()` in the public entry point. Setup installs
+   the configured mappings. By default, `ctrl_d()` reads the target window's
+   `'scroll'` setting and passes a distance to `new_scroll()`.
+   [Entry point](lua/neoscroll/init.lua) · [Configuration](lua/neoscroll/config.lua)
+2. For each relative step, the plugin measures visible rows and decides whether
+   to move the viewport, the cursor, or both. If the last line is already on
+   screen, for example, the cursor may still have room to move.
+   [Window measurements](lua/neoscroll/window.lua) · [Boundary rules](lua/neoscroll/logic.lua)
+3. For a centered half-page or a jump such as `42gg`, the plugin lets Neovim
+   execute the native command, saves the destination, restores the starting view,
+   and animates between them. Both motion paths use the same per-window timer
+   and release temporary editor settings when the animation ends.
+   [Native destinations](lua/neoscroll/view.lua) · [Frames and cleanup](lua/neoscroll/scroll.lua)
+
+### Run the tests
+
+The tests need Neovim and plenary.nvim. From the repository root, put the
+Plenary revision used by CI in a sibling directory. Run these two commands once.
+
+```sh
+git clone https://github.com/nvim-lua/plenary.nvim.git ../plenary.nvim
+git -C ../plenary.nvim checkout --detach 74b06c6c75e4eeb3108ec01852001636d85a932b
+```
+
+Run the full suite from the same directory. This command also works without
+a plugin manager or a personal Neovim configuration.
+
+```sh
+nvim --headless -i NONE -u NONE --cmd 'set rtp+=../plenary.nvim' \
+  -c 'runtime plugin/plenary.vim' \
+  -c "PlenaryBustedDirectory lua/tests {minimal_init = 'lua/tests/minimal_init.vim'}"
+```
+
+For a single spec, replace the final command with
+`-c 'PlenaryBustedFile lua/tests/frame_spec.lua'`. Start there for timing and
+repeated input, in `screen_rows_spec.lua` for wrapped and virtual rows, or in
+`window_target_spec.lua` for splits and cleanup. With Plenary loaded by your
+usual Neovim configuration, `just test` also runs the full suite. CI tests
+Neovim 0.8.0 and stable. [Test suites](lua/tests) · [CI workflow](.github/workflows/tests.yml)
 
 ## Acknowledgements
 

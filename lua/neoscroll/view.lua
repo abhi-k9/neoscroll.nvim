@@ -1,3 +1,5 @@
+-- Centered half-pages, half-pages inside a clipped wrap, and buffer jumps
+-- share this path because Neovim can compute their exact destination.
 local animations = require("neoscroll.scroll")
 local config = require("neoscroll.config").opts
 local window = require("neoscroll.window")
@@ -8,6 +10,9 @@ end
 
 -- Let Neovim resolve folds, scrolloff and cursor columns once. Both axes then
 -- approach the saved destination together, including at the buffer edges.
+---@param keys string Native Normal-mode command with any count and translated control keys.
+---@param opts neoscroll.ScrollOpts
+---@param kind string Identifies motions that can reuse the active animation in this window.
 local function move(keys, opts, kind)
   local winid = opts.winid
   if not winid or winid == 0 then winid = vim.api.nvim_get_current_win() end
@@ -15,6 +20,7 @@ local function move(keys, opts, kind)
   local animation = animations.get(winid)
   if animation and (not animation:valid() or animation.kind ~= kind) then
     animation:tear_down()
+    -- Teardown calls the user's post-hook, which may start a replacement here.
     if animations.get(winid) then return end
     animation = nil
   end
@@ -23,6 +29,7 @@ local function move(keys, opts, kind)
     -- records the visible origin in the jumplist, so plan it from that origin.
     local origin = vim.fn.winsaveview()
     if animation and kind ~= "jump" then vim.fn.winrestview(animation.destination) end
+    -- normal! bypasses the plugin's own mappings while resolving the target.
     local ok, err = pcall(vim.cmd.normal, { bang = true, args = { keys } })
     local destination = vim.fn.winsaveview()
     -- Restore the starting view in the same callback, before any frame draws.

@@ -1,3 +1,5 @@
+-- Both motion paths use this per-window timer. The caller renders each frame
+-- and reports whether it has work left. The session owns cleanup in either case.
 local config = require("neoscroll.config").opts
 local window = require("neoscroll.window")
 local ctrl_y = vim.api.nvim_replace_termcodes("<C-y>", false, false, true)
@@ -28,6 +30,7 @@ function scroll.new(winid)
   return setmetatable({ winid = winid, relative_line = 0, target_line = 0 }, scroll)
 end
 
+---Check that the active session still owns the window and buffer it started in.
 function scroll:valid()
   return vim.api.nvim_win_is_valid(self.winid)
     and vim.api.nvim_win_get_buf(self.winid) == self.session.buf
@@ -60,6 +63,7 @@ local function pause_highlighting(buf)
       state.language = highlighter.tree:lang()
       vim.treesitter.stop(buf)
     elseif vim.fn.exists(":TSBufDisable") == 2 then
+      -- Older nvim-treesitter releases use a command that acts on the current buffer.
       vim.cmd("TSBufDisable highlight")
       state.legacy = true
     end
@@ -82,6 +86,8 @@ end
 
 function scroll:set_up()
   local session = { buf = vim.api.nvim_win_get_buf(self.winid), events = {}, info = self.opts.info }
+  -- Register this motion before the hook so closing the window from inside
+  -- the hook can find the session and tear it down.
   self.session = session
   active[self.winid] = self
   self.scrolling = true
@@ -146,6 +152,8 @@ function scroll:tear_down()
   end
   if session.performance then resume_highlighting(session.buf) end
   if session.post_hook then
+    -- A closed preview or a buffer switch can invalidate the original
+    -- window context. Give the hook its original buffer whenever possible.
     local hook = function() session.post_hook(session.info) end
     if vim.api.nvim_win_is_valid(self.winid) and vim.api.nvim_win_get_buf(self.winid) == session.buf then
       window.call(self.winid, hook)
@@ -170,6 +178,8 @@ function scroll:animate(duration, easing, frame)
     if not self:valid() then self:tear_down(); return end
     local elapsed = (vim.loop.hrtime() - start) / 1e6
     local t = duration > 0 and math.min(1, elapsed / duration) or 1
+    -- Linear easing uses t directly. A relative scroll may still have rows
+    -- to process at t == 1 if it exhausted its work budget on the last frame.
     local ok, more = pcall(frame, curve and curve(t) or t)
     if self.frame ~= frame or not self.session then return end
     if not ok or not more then
@@ -177,6 +187,8 @@ function scroll:animate(duration, easing, frame)
       if not ok then error(more) end
       return
     end
+    -- libuv timers run outside Neovim's main API context. schedule_wrap
+    -- brings the next render back to a context where it can move the view.
     local remaining = duration - (vim.loop.hrtime() - start) / 1e6
     self.timer:start(math.max(1, math.min(16, math.ceil(remaining))), 0, vim.schedule_wrap(render))
   end

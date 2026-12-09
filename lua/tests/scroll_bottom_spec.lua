@@ -1,3 +1,6 @@
+-- Start at the last buffer line and make a round trip away from that edge.
+-- The viewport should return to its original top line. The cursor can shift
+-- when Neovim enforces its scroll margin.
 local function scroll_win_cursor(scrolloff)
   local neoscroll = require("neoscroll")
   local time = 100

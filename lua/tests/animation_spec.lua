@@ -22,6 +22,8 @@ describe("animation lifecycle", function()
     vim.b.neoscroll_performance_mode = true
     neoscroll.scroll(10, { duration = 80 })
     assert.equals("a:NeoscrollHiddenCursor", vim.o.guicursor)
+    -- Simulate another plugin changing a global option mid-scroll. Cleanup
+    -- must preserve both this addition and the original CursorMoved entry.
     vim.opt.eventignore:append("BufEnter")
     neoscroll.scroll(-2, { duration = 10, move_cursor = false })
     assert.is_true(vim.wait(300, function() return not vim.tbl_contains(vim.opt.eventignore:get(), "WinScrolled") end))

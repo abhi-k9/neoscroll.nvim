@@ -1,3 +1,5 @@
+-- Start in the middle of the first screen so the seven-row viewport motion
+-- leaves the cursor visible. Its buffer position should survive the round trip.
 local function scroll_win_cursor()
   local neoscroll = require("neoscroll")
   local time = 100

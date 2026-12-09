@@ -1,3 +1,5 @@
+-- Measurements for one step in one window. Buffer line numbers identify the
+-- text, while screen rows measure how far the cursor can travel in this view.
 ---@class neoscroll.WindowData
 ---@field win_top_line integer Line number of the topmost line of the window
 ---@field win_bottom_line integer Line number of the bottommost line of the window
@@ -9,12 +11,15 @@
 ---@field win_lines_below_cursor integer Number of window rows below the cursor
 ---@field win_lines_above_cursor integer Number of window rows above the cursor
 ---@field lines_below_cursor integer Number of lines below the cursor until the end of file or window
----@field win_bottom_line_eof boolean Bottommost line of the window is the last line of the file
----@field scrolloff integer Window scrolloff
+---@field win_bottom_line_eof boolean The end of the file occupies the window's last screen row.
+---@field scrolloff integer Effective scroll margin after resolving the window-local override.
 
 local window = {}
 
--- Calculate lines below the cursor till the EOF skipping folded lines
+---Count buffer lines below this one, treating each closed fold as one line.
+---Used as a fallback when the last character has no visible screen position.
+---@param line integer One-based buffer line in the current window.
+---@return integer
 function window.get_lines_below(line)
   local last_line = vim.fn.line("$")
   local lines_below = 0
@@ -34,6 +39,8 @@ function window.get_lines_below(line)
 end
 
 function window.scrolloff()
+  -- A local value of -1 inherits the global option. Zero is an explicit
+  -- override and must survive even when the global margin is positive.
   local window_scrolloff = vim.wo.scrolloff
   if window_scrolloff == -1 then
     return vim.go.scrolloff
@@ -69,6 +76,8 @@ local function get_data()
     else
       t.lines_below_cursor = window.get_lines_below(vim.fn.line("."))
       if vim.wo.wrap and vim.fn.foldclosed(t.last_line) == -1 then
+        -- w$ can already name the last line while its wrapped tail is still
+        -- below the screen. Allow the next step to reveal that tail.
         t.last_line_visible = false
       end
     end

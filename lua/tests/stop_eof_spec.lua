@@ -8,6 +8,8 @@ describe("When EOF is reached", function()
   vim.api.nvim_command("help help | only")
 
   before_each(function()
+    -- G makes EOF visible. M puts the cursor midway down that screen so
+    -- an identical downward request can distinguish cursor and view movement.
     vim.api.nvim_command("normal ggGM")
     cursor_start = vim.fn.line(".")
     window_start = vim.fn.line("w0")
@@ -24,7 +26,7 @@ describe("When EOF is reached", function()
     assert.equals(window_start, window_finish)
   end)
 
-  it("should not scroll window further when stop_eof==false", function()
+  it("should scroll the window further when stop_eof==false", function()
     neoscroll.setup({ stop_eof = false })
     -- Scroll forwards
     neoscroll.scroll(lines, scroll_opts)

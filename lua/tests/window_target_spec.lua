@@ -11,6 +11,8 @@ describe("scrolling a background window", function()
     vim.cmd("resize 6")
     api.nvim_buf_set_lines(0, 0, -1, false, vim.split(string.rep("text\n", 200), "\n"))
     vim.cmd("normal! 50Gzz")
+    -- Different half-page sizes make an accidental read from the focused
+    -- window observable in the target's final cursor position.
     vim.wo.scroll = 3
     api.nvim_set_current_win(main)
     vim.wo.scroll = 8
@@ -44,6 +46,8 @@ describe("scrolling a background window", function()
     vim.bo[buf].syntax = "lua"
     vim.b[buf].neoscroll_performance_mode = true
     local cursor, events = vim.o.guicursor, vim.o.eventignore
+    -- Inspect the shared options after the shorter scroll has released them
+    -- and again after the longer scroll has released the last reference.
     neoscroll.scroll(5, { winid = target, duration = 200 })
     neoscroll.scroll(3, { winid = main, duration = 40 })
     assert.is_true(vim.wait(150, function() return not animations.get(main) end, 2))

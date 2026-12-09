@@ -1,3 +1,5 @@
+-- setup() publishes settings here. The defaults also describe the options
+-- accepted by the public API for editors with Lua language server support.
 local config = {}
 
 ---@alias neoscroll.Easing "linear"|"quadratic"|"cubic"|"quartic"|"quintic"|"circular"|"sine"
@@ -42,6 +44,8 @@ function config.set_options(custom_opts)
 end
 
 -- Legacy mappings store positional Lua arguments as expression strings.
+-- Build the command now so window-dependent expressions such as
+-- vim.wo.scroll are evaluated when the user presses the key.
 local function map_key(key, func, args)
   local args_str = table.concat(args, ", ")
   local prefix = [[lua require('neoscroll').]]

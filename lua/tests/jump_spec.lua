@@ -30,6 +30,8 @@ describe("buffer jumps", function()
     vim.cmd("normal! 4200gg")
     local expected = api.nvim_win_get_cursor(0)
     vim.fn.winrestview(origin)
+    -- Discard the native reference jump. CTRL-O must now use the jumplist
+    -- entry created by the mapped 4200gg itself.
     vim.cmd("clearjumps")
     api.nvim_feedkeys("4200gg", "mx", false)
     finish()

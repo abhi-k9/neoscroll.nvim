@@ -1,3 +1,6 @@
+-- Start at the first buffer line and make a round trip away from that edge.
+-- With an active margin Neovim can reposition the cursor, so only the top
+-- buffer line is compared in that case.
 local function scroll_win_cursor(scrolloff)
   local neoscroll = require("neoscroll")
   local time = 100
