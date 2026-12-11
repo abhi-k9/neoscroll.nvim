@@ -195,7 +195,7 @@ For a single spec, replace the final command with
 repeated input, in `screen_rows_spec.lua` for wrapped and virtual rows, or in
 `window_target_spec.lua` for splits and cleanup. With Plenary loaded by your
 usual Neovim configuration, `just test` also runs the full suite. CI tests
-Neovim 0.12.0 and stable. [Test suites](lua/tests) · [CI workflow](.github/workflows/tests.yml)
+Neovim 0.12.0, 0.13.0, and the latest stable release. [Test suites](lua/tests) · [CI workflow](.github/workflows/tests.yml)
 
 ## Acknowledgements
 

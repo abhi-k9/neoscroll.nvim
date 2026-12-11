@@ -5,8 +5,9 @@ Author: Carles Rafols i Belles
 ==============================================================================
 Getting started                *neoscroll-introduction* *neoscroll-quickstart*
 
-Neoscroll requires Neovim 0.12.0 or later. Once it is on 'runtimepath', call
-setup from your init.lua. A lazy.nvim spec with `opts = {}` does this for you.
+Neoscroll supports Neovim 0.12 and 0.13. The minimum version is 0.12.0.
+Once the plugin is on 'runtimepath', call setup from your init.lua. A lazy.nvim
+spec with `opts = {}` does this for you.
 >lua
     require("neoscroll").setup()
 <
