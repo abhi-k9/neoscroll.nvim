@@ -266,14 +266,8 @@ function neoscroll.gg(...) jump("gg", ...) end
 ---Telescope previewer callback. Copy the shared options before adding this
 ---picker's window ID so simultaneous pickers can target different previews.
 neoscroll.telescope_scroll_fn = function(self, direction)
-  if not self.state then
-    return
-  end
-  local opts = {}
-  for k, v in pairs(config.telescope_scroll_opts) do
-    opts[k] = v
-  end
-  opts.winid = self.state.winid
+  if not (self.state and self.state.winid) then return end
+  local opts = vim.tbl_extend("force", config.telescope_scroll_opts, { winid = self.state.winid })
   neoscroll.scroll(direction, opts)
 end
 

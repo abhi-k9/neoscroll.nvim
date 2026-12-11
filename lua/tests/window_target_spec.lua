@@ -28,6 +28,14 @@ describe("scrolling a background window", function()
     assert.equals(main, api.nvim_get_current_win())
   end)
 
+  it("ignores Telescope scrolls until the preview has a window", function()
+    api.nvim_win_call(target, function()
+      neoscroll.telescope_scroll_fn({ state = {} }, 5)
+      assert.is_nil(animations.get(target))
+      assert.equals(50, vim.fn.line("."))
+    end)
+  end)
+
   it("cancels on target close and releases its timer and editor state", function()
     local ignored = vim.o.eventignore
     neoscroll.ctrl_d({ winid = target, duration = 100 })
