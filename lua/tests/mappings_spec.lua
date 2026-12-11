@@ -1,0 +1,40 @@
+local api = vim.api
+local neoscroll = require("neoscroll")
+local config = require("neoscroll.config")
+
+describe("scroll mappings", function()
+  local notify = vim.notify
+
+  before_each(function()
+    vim.cmd("enew!")
+    api.nvim_buf_set_lines(0, 0, -1, false, vim.fn["repeat"]({ "text" }, 200))
+    vim.cmd("normal! 50Gzz")
+    neoscroll.setup({ duration_multiplier = 0 })
+  end)
+
+  after_each(function()
+    vim.notify = notify
+  end)
+
+  it("installs half pages in Normal, Visual and Select modes", function()
+    for _, mode in ipairs({ "n", "x", "s" }) do
+      assert.is_not_nil(vim.fn.maparg("<C-d>", mode, false, true).callback)
+    end
+    api.nvim_feedkeys(vim.keycode("<C-d>"), "mx", false)
+    assert.equals(50 + vim.wo.scroll, vim.fn.line("."))
+  end)
+
+  it("evaluates legacy arguments on keypress and warns once per deprecated API", function()
+    local warnings = {}
+    vim.notify = function(message) table.insert(warnings, message) end
+    vim.wo.scroll = 6
+    for _ = 1, 2 do
+      config.set_mappings({ ["<F6>"] = { "scroll", { "vim.wo.scroll", "true", "0" } } })
+    end
+    vim.wo.scroll = 3
+    for _ = 1, 2 do api.nvim_feedkeys(vim.keycode("<F6>"), "mx", false) end
+    assert.equals(56, vim.fn.line("."))
+    assert.equals(2, #warnings)
+    assert.is_true(warnings[1] ~= warnings[2])
+  end)
+end)

@@ -50,7 +50,6 @@ local function row_count(distance, winid)
 end
 
 local neoscroll = {}
-neoscroll.signature_warning = true
 
 ---@class neoscroll.MotionOpts
 ---@field winid? integer Target window ID. Zero or omission selects the current window.
@@ -70,28 +69,21 @@ neoscroll.signature_warning = true
 ---@param info? any
 ---@param winid? integer
 function neoscroll.scroll(lines, move_cursor, duration, easing, info, winid)
-  local opts
   if type(move_cursor) == "table" then
-    opts = move_cursor
-  else
-    if neoscroll.signature_warning then
-      local old_sig = "scroll(lines, move_cursor, time[, easing])"
-      local new_sig = "scroll(lines, opts)"
-      local warning_msg = "Neoscroll: the function signature " ..
-        old_sig .. " is deprecated in favour of the new " ..
-      new_sig .. " signature. Run `help neoscroll.scroll()` for more info"
-      vim.notify(warning_msg, vim.log.levels.WARN, {title = 'Neoscroll'})
-      neoscroll.signature_warning = false
-    end
-    opts = {
-      move_cursor = move_cursor,
-      duration = duration,
-      easing = easing,
-      info = info,
-      winid = winid,
-    }
+    return neoscroll.new_scroll(lines, move_cursor)
   end
-  neoscroll.new_scroll(lines, opts)
+  vim.notify_once(
+    "Neoscroll: positional scroll arguments are deprecated. See `:help neoscroll.scroll()` for scroll(lines, opts).",
+    vim.log.levels.WARN,
+    { title = "Neoscroll" }
+  )
+  neoscroll.new_scroll(lines, {
+    move_cursor = move_cursor,
+    duration = duration,
+    easing = easing,
+    info = info,
+    winid = winid,
+  })
 end
 
 ---@type neoscroll.ScrollOpts
@@ -222,11 +214,7 @@ function neoscroll.ctrl_f(opts) page(opts, 1, false) end
 
 local function align(command, opts, easing, info, winid)
   if type(opts) ~= "table" then
-    local warning = command .. "_warning"
-    if neoscroll[warning] ~= false then
-      vim.notify("Neoscroll: use " .. command .. "({ half_win_duration = ms })", vim.log.levels.WARN)
-      neoscroll[warning] = false
-    end
+    vim.notify_once("Neoscroll: use " .. command .. "({ half_win_duration = ms })", vim.log.levels.WARN)
     opts = { half_win_duration = opts, easing = easing, info = info, winid = winid }
   end
   winid = opts.winid or 0
@@ -289,34 +277,27 @@ neoscroll.telescope_scroll_fn = function(self, direction)
   neoscroll.scroll(direction, opts)
 end
 
--- stylua: ignore start
 local function_mappings = {
-  ["<C-u>"] = function() neoscroll.ctrl_u({duration = 250}) end;
-  ["<C-d>"] = function() neoscroll.ctrl_d({duration = 250}) end;
-  ["<C-b>"] = function() neoscroll.ctrl_b({duration = 450}) end;
-  ["<C-f>"] = function() neoscroll.ctrl_f({duration = 450}) end;
-  ["<C-y>"] = function() neoscroll.scroll(-0.1, { move_cursor=false; duration = 100}) end;
-  ["<C-e>"] = function() neoscroll.scroll(0.1, {move_cursor=false; duration = 100}) end;
-  ["zt"]    = function() neoscroll.zt({half_win_duration = 250}) end;
-  ["zz"]    = function() neoscroll.zz({half_win_duration = 250}) end;
-  ["zb"]    = function() neoscroll.zb({half_win_duration = 250}) end;
-  ["G"]     = function() neoscroll.G({duration = 250}) end;
-  ["gg"]    = function() neoscroll.gg({duration = 250}) end;
+  ["<C-u>"] = neoscroll.ctrl_u,
+  ["<C-d>"] = neoscroll.ctrl_d,
+  ["<C-b>"] = function() neoscroll.ctrl_b({ duration = 450 }) end,
+  ["<C-f>"] = function() neoscroll.ctrl_f({ duration = 450 }) end,
+  ["<C-y>"] = function() neoscroll.scroll(-0.1, { move_cursor = false, duration = 100 }) end,
+  ["<C-e>"] = function() neoscroll.scroll(0.1, { move_cursor = false, duration = 100 }) end,
+  zt = function() neoscroll.zt({}) end,
+  zz = function() neoscroll.zz({}) end,
+  zb = function() neoscroll.zb({}) end,
+  G = neoscroll.G,
+  gg = neoscroll.gg,
 }
--- stylua: ignore end
 
 ---Reject unknown built-in keys before installing any mappings.
 ---@param mappings string[]
 local function validate_mappings(mappings)
-  for _, keymap_key in ipairs(mappings) do
-    if function_mappings[keymap_key] == nil then
-      error(
-        "'" .. keymap_key .. "' " ..
-        "is not part of Neoscroll default mappings.\n" ..
-        "See `:help neoscroll-default-mappings` for a list of available mappings\n" ..
-        "or create your custom mappings using `:help neoscroll-functions` " ..
-        "(see the README for some examples on how to do this)"
-      )
+  for _, key in ipairs(mappings) do
+    if not function_mappings[key] then
+      error(("Unknown Neoscroll mapping '%s'. See :help neoscroll-default-mappings " ..
+        "or :help neoscroll-functions."):format(key))
     end
   end
 end
@@ -326,10 +307,10 @@ end
 function neoscroll.setup(custom_opts)
   custom_opts = custom_opts or {}
   if custom_opts.mappings ~= nil then
-      validate_mappings(custom_opts.mappings)
+    validate_mappings(custom_opts.mappings)
   end
   require("neoscroll.config").set_options(custom_opts)
-  local modes = { "n", "v", "x" }
+  local modes = { "n", "v" }
   for _, key in ipairs(config.mappings) do
     vim.keymap.set(modes, key, function_mappings[key])
   end

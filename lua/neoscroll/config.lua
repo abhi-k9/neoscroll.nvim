@@ -43,35 +43,20 @@ function config.set_options(custom_opts)
   end
 end
 
--- Legacy mappings store positional Lua arguments as expression strings.
--- Build the command now so window-dependent expressions such as
--- vim.wo.scroll are evaluated when the user presses the key.
-local function map_key(key, func, args)
-  local args_str = table.concat(args, ", ")
-  local prefix = [[lua require('neoscroll').]]
-  local lua_cmd = prefix .. func .. "(" .. args_str .. ")"
-  local cmd = "<cmd>" .. lua_cmd .. "<CR>"
-  local opts = { silent = true, noremap = true }
-  vim.api.nvim_set_keymap("n", key, cmd, opts)
-  vim.api.nvim_set_keymap("x", key, cmd, opts)
-end
-
-config.mappings_warning = true
 ---Register the legacy {function, arguments} mapping format.
 ---@deprecated Use vim.keymap.set with the public motion helpers.
 function config.set_mappings(custom_mappings)
-  if config.mappings_warning then
-    local old_sig = "scroll(lines, move_cursor, time[, easing])"
-    local new_sig = "scroll(lines, opts)"
-    local custom_mappings_url = [[https://github.com/karb94/neoscroll.nvim?tab=readme-ov-file#custom-mappings]]
-    local warning_msg = "Neoscroll: set_mappings() is deprecated. " ..
-    "Use `:help neoscroll-helper-functions` to construct custom mappings. " ..
-    "Examples are provided in the 'Custom mappings' section of the README."
-    vim.notify(warning_msg, vim.log.levels.WARN, {title = 'Neoscroll'})
-    config.mappings_warning = false
-  end
-  for key, val in pairs(custom_mappings) do
-    map_key(key, val[1], val[2])
+  vim.notify_once(
+    "Neoscroll: set_mappings() is deprecated. See `:help neoscroll-helper-functions` for custom mappings.",
+    vim.log.levels.WARN,
+    { title = "Neoscroll" }
+  )
+  for key, mapping in pairs(custom_mappings) do
+    -- Legacy arguments are expressions such as vim.wo.scroll. Evaluate them
+    -- in the window where the key is pressed.
+    local args = table.concat(mapping[2], ", ")
+    local cmd = ("<cmd>lua require('neoscroll').%s(%s)<CR>"):format(mapping[1], args)
+    vim.keymap.set({ "n", "x" }, key, cmd, { silent = true })
   end
 end
 
