@@ -1,39 +1,25 @@
-describe("When EOF is reached", function()
-  local neoscroll, cursor_start, cursor_finish, window_start, window_finish
-  local time = 100
-  local time_tol = require("tests.time_tol")
-  local lines = 7
-  local scroll_opts = {duration = time}
-  neoscroll = require("neoscroll")
-  vim.api.nvim_command("help help | only")
+local neoscroll = require("neoscroll")
+local finish = require("tests.wait_for_scroll")
 
-  before_each(function()
-    -- G makes EOF visible. M puts the cursor midway down that screen so
-    -- an identical downward request can distinguish cursor and view movement.
-    vim.api.nvim_command("normal ggGM")
-    cursor_start = vim.fn.line(".")
-    window_start = vim.fn.line("w0")
-  end)
+describe("scrolling with EOF visible", function()
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.fn["repeat"]({ "text" }, 200))
 
-  it("should not scroll window further when stop_eof==true", function()
-    neoscroll.setup({ stop_eof = true })
-    -- Scroll forwards
-    neoscroll.scroll(lines, scroll_opts)
-    vim.wait(time + time_tol)
-    cursor_finish = vim.fn.line(".")
-    window_finish = vim.fn.line("w0")
-    assert.equals(cursor_start + lines, cursor_finish)
-    assert.equals(window_start, window_finish)
-  end)
-
-  it("should scroll the window further when stop_eof==false", function()
-    neoscroll.setup({ stop_eof = false })
-    -- Scroll forwards
-    neoscroll.scroll(lines, scroll_opts)
-    vim.wait(time + time_tol)
-    cursor_finish = vim.fn.line(".")
-    window_finish = vim.fn.line("w0")
-    assert.equals(cursor_start + lines, cursor_finish)
-    assert.equals(window_start + lines, window_finish)
-  end)
+  local cases = {
+    { name = "moves just the cursor", stop = true, alone = true, cursor = 7, view = 0 },
+    { name = "pins both cursor and view", stop = true, alone = false, cursor = 0, view = 0 },
+    { name = "lets the view follow the cursor", stop = false, alone = true, cursor = 7, view = 7 },
+    { name = "moves both with both flags off", stop = false, alone = false, cursor = 7, view = 7 },
+  }
+  for _, case in ipairs(cases) do
+    it(case.name, function()
+      neoscroll.setup({ stop_eof = case.stop, cursor_scrolls_alone = case.alone })
+      -- Leave enough room in the last screen for the cursor to travel.
+      vim.cmd("normal! ggGM")
+      local cursor, top = vim.fn.line("."), vim.fn.line("w0")
+      neoscroll.scroll(7, { duration = 20 })
+      finish()
+      assert.equals(cursor + case.cursor, vim.fn.line("."))
+      assert.equals(top + case.view, vim.fn.line("w0"))
+    end)
+  end
 end)

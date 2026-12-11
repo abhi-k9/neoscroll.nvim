@@ -1,6 +1,7 @@
 local api = vim.api
 local neoscroll = require("neoscroll")
 local animations = require("neoscroll.scroll")
+local finish = require("tests.wait_for_scroll")
 
 describe("scrolling a background window", function()
   local main, target
@@ -23,7 +24,7 @@ describe("scrolling a background window", function()
 
   it("uses the target's half page without changing focus", function()
     neoscroll.ctrl_d({ winid = target, duration = 30 })
-    assert.is_true(vim.wait(300, function() return animations.get(target) == nil end))
+    finish(300, target)
     assert.equals(53, api.nvim_win_get_cursor(target)[1])
     assert.equals(main, api.nvim_get_current_win())
   end)
@@ -58,12 +59,12 @@ describe("scrolling a background window", function()
     -- and again after the longer scroll has released the last reference.
     neoscroll.scroll(5, { winid = target, duration = 200 })
     neoscroll.scroll(3, { winid = main, duration = 40 })
-    assert.is_true(vim.wait(150, function() return not animations.get(main) end, 2))
+    finish(150, main)
     assert.is_not_nil(animations.get(target))
     assert.equals("a:NeoscrollHiddenCursor", vim.o.guicursor)
     assert.equals("OFF", vim.bo[buf].syntax)
     assert.is_true(vim.tbl_contains(vim.opt.eventignore:get(), "WinScrolled"))
-    assert.is_true(vim.wait(400, function() return not animations.get(target) end))
+    finish(400, target)
     assert.equals("lua", vim.bo[buf].syntax)
     assert.equals(events, vim.o.eventignore)
     assert.equals(cursor, vim.o.guicursor)

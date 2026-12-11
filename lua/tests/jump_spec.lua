@@ -1,10 +1,6 @@
 local api = vim.api
 local neoscroll = require("neoscroll")
-local animations = require("neoscroll.scroll")
-
-local function finish()
-  assert.is_true(vim.wait(600, function() return not animations.get(api.nvim_get_current_win()) end))
-end
+local finish = require("tests.wait_for_scroll")
 
 describe("buffer jumps", function()
   before_each(function()

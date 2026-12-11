@@ -1,6 +1,6 @@
 local api = vim.api
 local neoscroll = require("neoscroll")
-local animations = require("neoscroll.scroll")
+local finish = require("tests.wait_for_scroll")
 
 describe("elapsed-time scrolling", function()
   before_each(function()
@@ -13,13 +13,13 @@ describe("elapsed-time scrolling", function()
     -- One timer tick per line would take at least a second. Allow scheduler
     -- jitter while keeping the timeout below that threshold.
     neoscroll.scroll(1000, { duration = 100 })
-    assert.is_true(vim.wait(800, function() return not animations.get(api.nvim_get_current_win()) end))
+    finish(800)
     assert.equals(1050, vim.fn.line("."))
   end)
 
   it("coalesces consecutive inputs at the requested destination", function()
     for _ = 1, 3 do neoscroll.scroll(20, { duration = 80, easing = "sine" }) end
-    assert.is_true(vim.wait(400, function() return not animations.get(api.nvim_get_current_win()) end))
+    finish(400)
     assert.equals(110, vim.fn.line("."))
   end)
 end)

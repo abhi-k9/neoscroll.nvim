@@ -1,235 +1,61 @@
--- Pin the viewport at each file boundary and measure how close the cursor
--- gets to it. The third group allows empty rows below EOF and checks how far
--- the viewport follows the cursor.
-describe("When BOF is reached", function()
-  local neoscroll, cursor_start, cursor_finish, window_start, window_finish
-  local time = 100
-  local time_tol = require("tests.time_tol")
-  local opts = { stop_eof = true, cursor_scrolls_alone = true }
-  local scroll_opts = {duration = time}
-  neoscroll = require("neoscroll")
-  vim.api.nvim_command("help help | only")
+local neoscroll = require("neoscroll")
+local finish = require("tests.wait_for_scroll")
+
+local margins = {
+  { name = "disabled", respect = false, global = 0, expected = 0 },
+  { name = "disabled with a margin", respect = false, global = 5, expected = 0 },
+  { name = "zero margin", respect = true, global = 0, expected = 0 },
+  { name = "inherited margin", respect = true, global = 5, expected = 5 },
+  { name = "local override", respect = true, global = 0, override = 5, expected = 5 },
+}
+
+local function scroll(case, rows, stop_eof)
+  vim.go.scrolloff = case.global
+  vim.wo.scrolloff = case.override or -1
+  neoscroll.setup({
+    respect_scrolloff = case.respect,
+    stop_eof = stop_eof,
+    cursor_scrolls_alone = true,
+  })
+  neoscroll.scroll(rows, { duration = 20 })
+  finish()
+end
+
+describe("respect_scrolloff", function()
+  local last = 200
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.fn["repeat"]({ "text" }, last))
 
   before_each(function()
-    vim.api.nvim_command("normal ggM")
-    cursor_start = vim.fn.line(".")
-    window_start = vim.fn.line("w0")
+    -- Position the cursor independently of the previous case's margin.
+    vim.go.scrolloff = 0
+    vim.wo.scrolloff = -1
   end)
 
-  it("should scroll cursor till top when respect_scrolloff==false", function()
-    local scrolloff = 0
-    vim.go.scrolloff = scrolloff
-    opts.respect_scrolloff = false
-    neoscroll.setup(opts)
-    neoscroll.scroll(-(cursor_start - 1), scroll_opts)
-    vim.wait(time + time_tol)
-    cursor_finish = vim.fn.line(".")
-    window_finish = vim.fn.line("w0")
-    assert.equals(scrolloff + 1, cursor_finish)
-    assert.equals(window_start, window_finish)
-  end)
+  for _, case in ipairs(margins) do
+    it("at the first line with " .. case.name, function()
+      vim.cmd("normal! ggM")
+      local top = vim.fn.line("w0")
+      scroll(case, 1 - vim.fn.line("."), true)
+      assert.equals(1 + case.expected, vim.fn.line("."))
+      assert.equals(top, vim.fn.line("w0"))
+    end)
 
-  it("should scroll cursor till top when respect_scrolloff==true and go.scrolloff==0", function()
-    local scrolloff = 0
-    vim.go.scrolloff = scrolloff
-    opts.respect_scrolloff = true
-    neoscroll.setup(opts)
-    neoscroll.scroll(-(cursor_start - 1), scroll_opts)
-    vim.wait(time + time_tol)
-    cursor_finish = vim.fn.line(".")
-    window_finish = vim.fn.line("w0")
-    assert.equals(scrolloff + 1, cursor_finish)
-    assert.equals(window_start, window_finish)
-  end)
+    it("at the last line with " .. case.name, function()
+      vim.cmd("normal! ggGM")
+      local top = vim.fn.line("w0")
+      scroll(case, last - vim.fn.line(".") + 1, true)
+      assert.equals(last - case.expected, vim.fn.line("."))
+      assert.equals(top, vim.fn.line("w0"))
+    end)
 
-  it(
-    "should not scroll cursor till top when respect_scrolloff==true and go.scrolloff==5",
-    function()
-      local scrolloff = 5
-      vim.go.scrolloff = scrolloff
-      opts.respect_scrolloff = true
-      neoscroll.setup(opts)
-      neoscroll.scroll(-(cursor_start - 1), scroll_opts)
-      vim.wait(time + time_tol)
-      cursor_finish = vim.fn.line(".")
-      window_finish = vim.fn.line("w0")
-      assert.equals(scrolloff + 1, cursor_finish)
-      assert.equals(window_start, window_finish)
-    end
-  )
-
-  it(
-    "should not scroll cursor till top when respect_scrolloff==true and wo.scrolloff==5",
-    function()
-      local scrolloff = 5
-      vim.go.scrolloff = 0
-      vim.wo.scrolloff = scrolloff
-      opts.respect_scrolloff = true
-      neoscroll.setup(opts)
-      neoscroll.scroll(-(cursor_start - 1), scroll_opts)
-      vim.wait(time + time_tol)
-      cursor_finish = vim.fn.line(".")
-      window_finish = vim.fn.line("w0")
-      assert.equals(scrolloff + 1, cursor_finish)
-      assert.equals(window_start, window_finish)
-    end
-  )
-end)
-
-describe("When EOF is reached", function()
-  local neoscroll, cursor_start, cursor_finish, window_start, window_finish
-  local time = 100
-  local time_tol = 5
-  local opts = { stop_eof = true, cursor_scrolls_alone = true }
-  local last_line = vim.fn.line("$")
-  local lines
-  local scroll_opts = {duration = time}
-  vim.wo.scrolloff = -1
-  neoscroll = require("neoscroll")
-
-  before_each(function()
-    vim.api.nvim_command("normal ggGM")
-    cursor_start = vim.fn.line(".")
-    window_start = vim.fn.line("w0")
-    -- Ask for one line past EOF so the stopping rule determines the result.
-    lines = last_line - cursor_start + 1
-  end)
-
-  it("should scroll cursor till bottom when respect_scrolloff==false", function()
-    local scrolloff = 0
-    vim.go.scrolloff = scrolloff
-    opts.respect_scrolloff = false
-    neoscroll.setup(opts)
-    neoscroll.scroll(lines, scroll_opts)
-    vim.wait(time + time_tol)
-    cursor_finish = vim.fn.line(".")
-    window_finish = vim.fn.line("w0")
-    assert.equals(last_line, cursor_finish)
-    assert.equals(window_start, window_finish)
-  end)
-
-  it("should scroll cursor till bottom when respect_scrolloff==true and go.scrolloff==0", function()
-    local scrolloff = 0
-    vim.go.scrolloff = scrolloff
-    opts.respect_scrolloff = true
-    neoscroll.setup(opts)
-    neoscroll.scroll(lines, scroll_opts)
-    vim.wait(time + time_tol)
-    cursor_finish = vim.fn.line(".")
-    window_finish = vim.fn.line("w0")
-    assert.equals(last_line, cursor_finish)
-    assert.equals(window_start, window_finish)
-  end)
-
-  it(
-    "should stop the cursor before the last line when respect_scrolloff==true and go.scrolloff==5",
-    function()
-      local scrolloff = 5
-      vim.go.scrolloff = scrolloff
-      opts.respect_scrolloff = true
-      neoscroll.setup(opts)
-      neoscroll.scroll(lines, scroll_opts)
-      vim.wait(time + time_tol)
-      cursor_finish = vim.fn.line(".")
-      window_finish = vim.fn.line("w0")
-      assert.equals(last_line - scrolloff, cursor_finish)
-      assert.equals(window_start, window_finish)
-    end
-  )
-
-  it(
-    "should stop the cursor before the last line when respect_scrolloff==true and wo.scrolloff==5",
-    function()
-      local scrolloff = 5
-      vim.go.scrolloff = 0
-      vim.wo.scrolloff = scrolloff
-      opts.respect_scrolloff = true
-      neoscroll.setup(opts)
-      neoscroll.scroll(lines, scroll_opts)
-      vim.wait(time + time_tol)
-      cursor_finish = vim.fn.line(".")
-      window_finish = vim.fn.line("w0")
-      assert.equals(last_line - scrolloff, cursor_finish)
-      assert.equals(window_start, window_finish)
-    end
-  )
-end)
-
-describe("When beyond EOF", function()
-  local neoscroll, cursor_start, cursor_finish, window_start, window_finish
-  local time = 100
-  local time_tol = 5
-  local opts = { stop_eof = false, cursor_scrolls_alone = true }
-  local lines = vim.fn.winheight(0)
-  local scroll_opts = {duration = time}
-  vim.wo.scrolloff = -1
-  neoscroll = require("neoscroll")
-  local last_line = vim.fn.line("$")
-
-  before_each(function()
-    vim.api.nvim_command("normal ggGM")
-    -- Expose one empty row below EOF before requesting a whole window.
-    vim.api.nvim_command([[exec "normal! \<c-e>"]])
-    cursor_start = vim.fn.line(".")
-    window_start = vim.fn.line("w0")
-  end)
-
-  it("should scroll cursor till bottom when respect_scrolloff==false", function()
-    local scrolloff = 0
-    vim.go.scrolloff = scrolloff
-    opts.respect_scrolloff = false
-    neoscroll.setup(opts)
-    neoscroll.scroll(lines, scroll_opts)
-    vim.wait(time + time_tol)
-    cursor_finish = vim.fn.line(".")
-    window_finish = vim.fn.line("w0")
-    assert.equals(last_line, cursor_finish)
-    assert.equals(window_start + (cursor_finish - cursor_start), window_finish)
-  end)
-
-  it("should scroll cursor till bottom when respect_scrolloff==true and go.scrolloff==0", function()
-    local scrolloff = 0
-    vim.go.scrolloff = scrolloff
-    opts.respect_scrolloff = true
-    neoscroll.setup(opts)
-    neoscroll.scroll(lines, scroll_opts)
-    vim.wait(time + time_tol)
-    cursor_finish = vim.fn.line(".")
-    window_finish = vim.fn.line("w0")
-    assert.equals(last_line, cursor_finish)
-    assert.equals(window_start + (cursor_finish - cursor_start), window_finish)
-  end)
-
-  it(
-    "should stop the cursor before the last line when respect_scrolloff==true and go.scrolloff==5",
-    function()
-      local scrolloff = 5
-      vim.go.scrolloff = scrolloff
-      opts.respect_scrolloff = true
-      neoscroll.setup(opts)
-      neoscroll.scroll(lines, scroll_opts)
-      vim.wait(time + time_tol)
-      cursor_finish = vim.fn.line(".")
-      window_finish = vim.fn.line("w0")
-      assert.equals(last_line - scrolloff, cursor_finish)
-      assert.equals(window_start + (cursor_finish - cursor_start), window_finish)
-    end
-  )
-
-  it(
-    "should stop the cursor before the last line when respect_scrolloff==true and wo.scrolloff==5",
-    function()
-      local scrolloff = 5
-      vim.go.scrolloff = 0
-      vim.wo.scrolloff = scrolloff
-      opts.respect_scrolloff = true
-      neoscroll.setup(opts)
-      neoscroll.scroll(lines, scroll_opts)
-      vim.wait(time + time_tol)
-      cursor_finish = vim.fn.line(".")
-      window_finish = vim.fn.line("w0")
-      assert.equals(last_line - scrolloff, cursor_finish)
-      assert.equals(window_start + (cursor_finish - cursor_start), window_finish)
-    end
-  )
+    it("with blank rows below EOF and " .. case.name, function()
+      -- Expose one empty row, then let the viewport follow the cursor.
+      vim.cmd.normal({ bang = true, args = { "ggGM" .. vim.keycode("<C-e>") } })
+      local cursor, top = vim.fn.line("."), vim.fn.line("w0")
+      scroll(case, vim.fn.winheight(0), false)
+      local destination = last - case.expected
+      assert.equals(destination, vim.fn.line("."))
+      assert.equals(top + destination - cursor, vim.fn.line("w0"))
+    end)
+  end
 end)

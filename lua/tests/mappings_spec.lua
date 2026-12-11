@@ -1,6 +1,7 @@
 local api = vim.api
 local neoscroll = require("neoscroll")
 local config = require("neoscroll.config")
+local finish = require("tests.wait_for_scroll")
 
 describe("scroll mappings", function()
   local notify = vim.notify
@@ -21,6 +22,7 @@ describe("scroll mappings", function()
       assert.is_not_nil(vim.fn.maparg("<C-d>", mode, false, true).callback)
     end
     api.nvim_feedkeys(vim.keycode("<C-d>"), "mx", false)
+    finish()
     assert.equals(50 + vim.wo.scroll, vim.fn.line("."))
   end)
 
@@ -33,6 +35,7 @@ describe("scroll mappings", function()
     end
     vim.wo.scroll = 3
     for _ = 1, 2 do api.nvim_feedkeys(vim.keycode("<F6>"), "mx", false) end
+    finish()
     assert.equals(56, vim.fn.line("."))
     assert.equals(2, #warnings)
     assert.is_true(warnings[1] ~= warnings[2])

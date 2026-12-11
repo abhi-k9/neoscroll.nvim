@@ -191,11 +191,20 @@ nvim --headless -i NONE -u NONE --cmd 'set rtp+=../plenary.nvim' \
 ```
 
 For a single spec, replace the final command with
-`-c 'PlenaryBustedFile lua/tests/frame_spec.lua'`. Start there for timing and
-repeated input, in `screen_rows_spec.lua` for wrapped and virtual rows, or in
-`window_target_spec.lua` for splits and cleanup. With Plenary loaded by your
-usual Neovim configuration, `just test` also runs the full suite. CI tests
-Neovim 0.12.0, 0.13.0, and the latest stable release. [Test suites](lua/tests) · [CI workflow](.github/workflows/tests.yml)
+`-c 'PlenaryBustedFile lua/tests/frame_spec.lua'`. With Plenary loaded by your
+usual Neovim configuration, `just test` also runs the full suite.
+
+- `scroll_spec.lua` checks round trips under all eight combinations of
+  `stop_eof`, `respect_scrolloff`, and `cursor_scrolls_alone`.
+- `frame_spec.lua` covers timing and repeated input. `screen_rows_spec.lua`
+  covers wrapped and virtual rows.
+- `window_target_spec.lua` checks split windows, Telescope targets, and cleanup.
+
+When adding a motion test, call `require("tests.wait_for_scroll")()` before
+checking the final view. This waits for the current window's animation to end.
+Pass `(timeout_ms, winid)` to wait for another window.
+
+CI tests Neovim 0.12.0, 0.13.0, and the latest stable release. [Test suites](lua/tests) · [CI workflow](.github/workflows/tests.yml)
 
 ## Acknowledgements
 

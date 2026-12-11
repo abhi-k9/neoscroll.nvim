@@ -1,57 +1,52 @@
--- Place the cursor in the middle of the first screen (ggM). Over seven
--- ordinary lines the cursor and top buffer line should travel together.
-local function scroll_win_cursor()
-  local neoscroll = require("neoscroll")
-  local time = 100
-  local time_tol = require("tests.time_tol")
-  local lines = 7
-  local cursor_start = vim.fn.line(".")
-  local window_start = vim.fn.line("w0")
-  local cursor_finish, window_finish
-  local scroll_opts = {duration = time}
+local neoscroll = require("neoscroll")
+local finish = require("tests.wait_for_scroll")
 
-  -- Scroll forwards
-  neoscroll.scroll(lines, scroll_opts)
-  vim.wait(time + time_tol)
-  cursor_finish = vim.fn.line(".")
-  window_finish = vim.fn.line("w0")
-  assert.equals(cursor_start + lines, cursor_finish)
-  assert.equals(window_start + lines, window_finish)
-
-  -- Scroll backwards
-  neoscroll.scroll(-lines, scroll_opts)
-  vim.wait(time + time_tol)
-  cursor_finish = vim.fn.line(".")
-  window_finish = vim.fn.line("w0")
-  assert.equals(cursor_start, cursor_finish)
-  assert.equals(window_start, window_finish)
-end
-
-local motion_opts = {
-  stop_eof = false,
-  respect_scrolloff = true,
-  cursor_scrolls_alone = false,
+-- From the middle of the first screen, seven rows leave the cursor visible.
+-- At either edge, an active margin lets Neovim reposition the cursor, so
+-- those two cases check only the viewport.
+local cases = {
+  { name = "cursor and view", start = "ggM", margin = 3, rows = 7, cursor_delta = 7 },
+  { name = "view only", start = "ggM", margin = 3, rows = 7, cursor_delta = 0, move_cursor = false },
+  { name = "first line", start = "gg", margin = 0, rows = 7, cursor_delta = 7 },
+  { name = "last line", start = "ggG", margin = 0, rows = -7, cursor_delta = -7 },
+  { name = "first line with margin", start = "gg", margin = 3, rows = 7 },
+  { name = "last line with margin", start = "ggG", margin = 3, rows = -7 },
 }
 
-describe("Scrolls properly with", function()
-  local neoscroll = require("neoscroll")
-  vim.go.scrolloff = 3
-  vim.api.nvim_command("help help | only")
+local function round_trip(case)
+  vim.wo.scrolloff = case.margin
+  vim.cmd("normal! " .. case.start)
+  local cursor, top = vim.fn.line("."), vim.fn.line("w0")
+  local motion = { duration = 20, move_cursor = case.move_cursor }
 
-  before_each(function()
-    vim.api.nvim_command("normal ggM")
-  end)
+  neoscroll.scroll(case.rows, motion)
+  finish()
+  assert.equals(top + case.rows, vim.fn.line("w0"))
+  if case.cursor_delta then assert.equals(cursor + case.cursor_delta, vim.fn.line(".")) end
 
-  for opt1, val1 in pairs(motion_opts) do
-    local custom_opts = { [opt1] = val1 }
-    for opt2, val2 in pairs(motion_opts) do
-      custom_opts[opt2] = val2
-      for opt3, val3 in pairs(motion_opts) do
-        custom_opts[opt3] = val3
-        it(vim.inspect(custom_opts), function()
-          neoscroll.setup(custom_opts)
-          scroll_win_cursor()
-        end)
+  neoscroll.scroll(-case.rows, motion)
+  finish()
+  assert.equals(top, vim.fn.line("w0"))
+  if case.cursor_delta then assert.equals(cursor, vim.fn.line(".")) end
+end
+
+local function check_options(opts)
+  local settings = vim.inspect(opts, { newline = " ", indent = "" })
+  for _, case in ipairs(cases) do
+    it("round trip from " .. case.name .. " with " .. settings, function()
+      neoscroll.setup(opts)
+      round_trip(case)
+    end)
+  end
+end
+
+describe("relative scrolling", function()
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.fn["repeat"]({ "text" }, 200))
+  local values = { false, true }
+  for _, stop in ipairs(values) do
+    for _, respect in ipairs(values) do
+      for _, alone in ipairs(values) do
+        check_options({ stop_eof = stop, respect_scrolloff = respect, cursor_scrolls_alone = alone })
       end
     end
   end
