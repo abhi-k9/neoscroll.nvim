@@ -1,5 +1,9 @@
 -- Public entry point. Mappings and integrations call the helpers in this
 -- module. Relative motions request rows, while jumps animate a saved view.
+if vim.fn.has("nvim-0.12") == 0 then
+  error("neoscroll.nvim requires Neovim 0.12.0 or later", 0)
+end
+
 local config = require("neoscroll.config").opts
 local window = require("neoscroll.window")
 local logic = require("neoscroll.logic")
@@ -169,7 +173,7 @@ function neoscroll.new_scroll(lines, opts)
     -- Move the first row immediately. Later frames catch up to elapsed time,
     -- yielding after 4 ms of row operations so input can run between batches.
     local due = math.min(distance, 1 + math.floor((distance - 1) * progress))
-    local deadline = vim.loop.hrtime() + 4000000
+    local deadline = vim.uv.hrtime() + 4000000
     while math.abs(scroll.relative_line - origin) < due do
       local left = scroll:lines_to_scroll()
       -- Even within one frame, a single step can expose EOF or put the
@@ -179,7 +183,7 @@ function neoscroll.new_scroll(lines, opts)
       if not (move_window or move_cursor) or not scroll:scroll_one_line(left, move_window, move_cursor) then
         return false
       end
-      if not scroll.session or vim.loop.hrtime() >= deadline then break end
+      if not scroll.session or vim.uv.hrtime() >= deadline then break end
     end
     return scroll:lines_to_scroll() ~= 0
   end
@@ -211,7 +215,7 @@ local function page(opts, direction, half)
   -- Inside a screenful of one wrapped line, native half pages account for the
   -- partially displayed top row and the smoothscroll marker.
   local wrapped_page = false
-  if half and not center and vim.fn.exists("+smoothscroll") == 1 and vim.wo[winid].smoothscroll and vim.wo[winid].wrap then
+  if half and not center and vim.wo[winid].smoothscroll and vim.wo[winid].wrap then
     wrapped_page = window.call(winid, function()
       return vim.fn.winsaveview().skipcol > 0 or vim.fn.line("w0") == vim.fn.line("w$")
     end)
@@ -219,7 +223,7 @@ local function page(opts, direction, half)
   if half and (center or wrapped_page) then
     local key = direction > 0 and "<C-d>" or "<C-u>"
     local count = vim.v.count > 0 and tostring(vim.v.count) or ""
-    local keys = count .. vim.api.nvim_replace_termcodes(key, true, false, true) .. (center and "zz" or "")
+    local keys = count .. vim.keycode(key) .. (center and "zz" or "")
     require("neoscroll.view").move(keys, opts, center and key .. "zz" or key)
     return
   end

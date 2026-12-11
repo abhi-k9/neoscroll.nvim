@@ -1,11 +1,14 @@
 # Neoscroll
 
-Smooth scrolling for Neovim 0.8.0 and later. Press `<C-d>` or `<C-u>` to move
+Smooth scrolling for Neovim 0.12.0 and later. Press `<C-d>` or `<C-u>` to move
 half a page, or `zz` to bring the current line to the center. Neoscroll animates
 the cursor and viewport and can scroll another split while you keep typing in
 the current one. [Watch the scrolling demo](https://user-images.githubusercontent.com/41967813/121818668-cc80-11eb-8c3a-45a4767b8f05.mp4)
 
 ## Installation
+
+For Neovim 0.8–0.11, pin your plugin manager to the last compatible revision.
+[Commit 1745c99](https://github.com/abhi-k9/neoscroll.nvim/commit/1745c990dda22abdefc71f6c49c22a9be04edfb3)
 
 With lazy.nvim, add this plugin spec to your configuration. `opts = {}` calls
 `setup()` and installs the default mappings.
@@ -192,7 +195,7 @@ For a single spec, replace the final command with
 repeated input, in `screen_rows_spec.lua` for wrapped and virtual rows, or in
 `window_target_spec.lua` for splits and cleanup. With Plenary loaded by your
 usual Neovim configuration, `just test` also runs the full suite. CI tests
-Neovim 0.8.0 and stable. [Test suites](lua/tests) · [CI workflow](.github/workflows/tests.yml)
+Neovim 0.12.0 and stable. [Test suites](lua/tests) · [CI workflow](.github/workflows/tests.yml)
 
 ## Acknowledgements
 

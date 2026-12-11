@@ -14,7 +14,6 @@ describe("scrolling displayed rows", function()
   end)
 
   it("stops at the requested distance inside one long wrapped line", function()
-    if vim.fn.exists("+smoothscroll") == 0 then return end
     vim.wo.smoothscroll = true
     api.nvim_buf_set_lines(0, 0, -1, false, { string.rep("x", 8000), "end" })
     vim.cmd("normal! gg0")
@@ -46,7 +45,6 @@ describe("scrolling displayed rows", function()
   end)
 
   it("passes concealed Markdown fences in both directions", function()
-    if vim.fn.has("nvim-0.11") == 0 then return end
     api.nvim_buf_set_lines(0, 0, -1, false, vim.split(string.rep("```lua\ncode\n```\n\n", 24), "\n"))
     local ns = api.nvim_create_namespace("neoscroll-conceal")
     vim.wo.conceallevel = 2

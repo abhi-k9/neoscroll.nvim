@@ -39,14 +39,8 @@ function window.get_lines_below(line)
 end
 
 function window.scrolloff()
-  -- A local value of -1 inherits the global option. Zero is an explicit
-  -- override and must survive even when the global margin is positive.
-  local window_scrolloff = vim.wo.scrolloff
-  if window_scrolloff == -1 then
-    return vim.go.scrolloff
-  else
-    return window_scrolloff
-  end
+  -- vim.o resolves the target window's local override or inherited global value.
+  return vim.o.scrolloff
 end
 
 -- w0 and w$ are buffer line numbers. winline() and screenpos() give display
@@ -62,7 +56,7 @@ local function get_data()
     cursor_win_line = vim.fn.winline(),
   }
   -- With smoothscroll, buffer line 1 can be clipped above the viewport.
-  t.first_line_visible = t.win_top_line == 1 and (vim.fn.winsaveview().skipcol or 0) == 0
+  t.first_line_visible = t.win_top_line == 1 and vim.fn.winsaveview().skipcol == 0
   t.last_line_visible = t.win_bottom_line == t.last_line
   t.win_lines_below_cursor = t.window_height - t.cursor_win_line
   t.win_lines_above_cursor = t.cursor_win_line - 1
