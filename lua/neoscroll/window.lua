@@ -1,9 +1,6 @@
 -- Measurements for one step in one window. Buffer line numbers identify the
 -- text, while screen rows measure how far the cursor can travel in this view.
 ---@class neoscroll.WindowData
----@field win_top_line integer Line number of the topmost line of the window
----@field win_bottom_line integer Line number of the bottommost line of the window
----@field last_line integer Last line of the file
 ---@field first_line_visible boolean First line is visible in the window
 ---@field last_line_visible boolean Last line is visible in the window
 ---@field window_height integer Height of the window
@@ -38,38 +35,32 @@ function window.get_lines_below(line)
   return lines_below
 end
 
-function window.scrolloff()
-  -- vim.o resolves the target window's local override or inherited global value.
-  return vim.o.scrolloff
-end
-
 -- w0 and w$ are buffer line numbers. winline() and screenpos() give display
 -- rows, which can differ in the presence of folds, wrapped or virtual lines.
 ---@return neoscroll.WindowData
 local function get_data()
+  local last_line = vim.fn.line("$")
   local t = {
-    win_top_line = vim.fn.line("w0"),
-    win_bottom_line = vim.fn.line("w$"),
-    last_line = vim.fn.line("$"),
-    scrolloff = window.scrolloff(),
+    -- vim.o resolves the target window's local override or inherited global value.
+    scrolloff = vim.o.scrolloff,
     window_height = vim.fn.winheight(0),
     cursor_win_line = vim.fn.winline(),
   }
   -- With smoothscroll, buffer line 1 can be clipped above the viewport.
-  t.first_line_visible = t.win_top_line == 1 and vim.fn.winsaveview().skipcol == 0
-  t.last_line_visible = t.win_bottom_line == t.last_line
+  t.first_line_visible = vim.fn.line("w0") == 1 and vim.fn.winsaveview().skipcol == 0
+  t.last_line_visible = vim.fn.line("w$") == last_line
   t.win_lines_below_cursor = t.window_height - t.cursor_win_line
   t.win_lines_above_cursor = t.cursor_win_line - 1
   if t.last_line_visible then
     -- screenpos includes wrapped rows, concealment, folds and virtual lines.
-    local end_col = math.max(1, vim.fn.col({ t.last_line, "$" }) - 1)
-    local last_row = vim.fn.screenpos(0, t.last_line, end_col).row
+    local end_col = math.max(1, vim.fn.col({ last_line, "$" }) - 1)
+    local last_row = vim.fn.screenpos(0, last_line, end_col).row
     if last_row > 0 then
       local cursor_row = vim.fn.screenpos(0, vim.fn.line("."), vim.fn.col(".")).row
       t.lines_below_cursor = math.max(0, last_row - cursor_row)
     else
       t.lines_below_cursor = window.get_lines_below(vim.fn.line("."))
-      if vim.wo.wrap and vim.fn.foldclosed(t.last_line) == -1 then
+      if vim.wo.wrap and vim.fn.foldclosed(last_line) == -1 then
         -- w$ can already name the last line while its wrapped tail is still
         -- below the screen. Allow the next step to reveal that tail.
         t.last_line_visible = false

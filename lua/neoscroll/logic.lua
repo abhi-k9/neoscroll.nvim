@@ -4,71 +4,18 @@ local config = require("neoscroll.config").opts
 
 local logic = {}
 
----Window rules for when to stop scrolling
----@param data neoscroll.WindowData
----@param move_cursor boolean
----@param direction integer
----@return boolean
-local function window_reached_limit(data, move_cursor, direction)
-  if data.last_line_visible and direction > 0 then
-    if move_cursor then
-      if config.stop_eof and data.last_line_visible then
-        return true
-      elseif config.respect_scrolloff and data.lines_below_cursor <= data.scrolloff then
-        return true
-      else
-        return data.lines_below_cursor == 0
-      end
-    else
-      -- A viewport-only scroll can expose empty rows below EOF until the
-      -- cursor reaches the end of the text and sits at the top of the window.
-      return data.lines_below_cursor == 0 and data.win_lines_above_cursor == 0
-    end
-  elseif data.first_line_visible and direction < 0 then
-    return true
-  else
-    return false
-  end
-end
-
----Cursor rules for when to stop scrolling
----@param data neoscroll.WindowData
----@param direction integer
----@return boolean
-local function cursor_reached_limit(data, direction)
-  if data.first_line_visible and direction < 0 then
-    if config.respect_scrolloff and data.win_lines_above_cursor <= data.scrolloff then
-      return true
-    end
-    return data.win_lines_above_cursor == 0
-  elseif data.last_line_visible and direction > 0 then
-    if config.respect_scrolloff and data.lines_below_cursor <= data.scrolloff then
-      return true
-    end
-    return data.lines_below_cursor == 0
-  else
-    return false
-  end
-end
-
 ---Neovim can move the cursor as a side effect of scrolling near a margin.
 ---Suppress the additional cursor step when that automatic movement applies.
 ---@param data neoscroll.WindowData
 ---@param direction integer
 ---@return boolean cursor_in_scrolloff
 local function cursor_in_scrolloff(data, direction)
-  local scrolloff = data.scrolloff
-  if direction < 0 then
-    if data.last_line_visible then
-      -- Blank rows below EOF still separate the cursor from the window edge.
-      -- Apply the usual bottom margin when EOF fills the last screen row.
-      return data.win_bottom_line_eof and data.win_lines_below_cursor <= scrolloff
-    else
-      return data.win_lines_below_cursor <= scrolloff
-    end
-  else
-    return data.win_lines_above_cursor <= scrolloff
+  if direction > 0 then
+    return data.win_lines_above_cursor <= data.scrolloff
   end
+  -- Blank rows below EOF separate the cursor from the bottom margin.
+  return (not data.last_line_visible or data.win_bottom_line_eof)
+    and data.win_lines_below_cursor <= data.scrolloff
 end
 
 ---Decide which native motions to issue for this step from the window snapshot.
@@ -81,17 +28,21 @@ function logic.who_scrolls(data, move_cursor, direction)
   if direction == 0 then
     error("Direction cannot be zero")
   end
-  local window_scrolls
-  window_scrolls = not window_reached_limit(data, move_cursor, direction)
-  if not move_cursor then
-    return window_scrolls, false
-  elseif window_scrolls then
-    return true, not cursor_in_scrolloff(data, direction)
-  elseif config.cursor_scrolls_alone then
-    return false, not cursor_reached_limit(data, direction)
-  else
-    return false, false
+  -- respect_scrolloff limits explicit cursor travel at the buffer edges.
+  -- Neovim still applies its own margin while the viewport is moving.
+  local margin = config.respect_scrolloff and data.scrolloff or 0
+  if direction < 0 and data.first_line_visible then
+    return false, move_cursor and config.cursor_scrolls_alone and data.win_lines_above_cursor > margin
   end
+  if direction > 0 and data.last_line_visible then
+    if not move_cursor then
+      -- Viewport-only motion can expose empty rows until EOF reaches the top.
+      return data.lines_below_cursor > 0 or data.win_lines_above_cursor > 0, false
+    end
+    if data.lines_below_cursor <= margin then return false, false end
+    if config.stop_eof then return false, config.cursor_scrolls_alone end
+  end
+  return true, move_cursor and not cursor_in_scrolloff(data, direction)
 end
 
 return logic
