@@ -9,7 +9,6 @@ local window = require("neoscroll.window")
 local logic = require("neoscroll.logic")
 local animations = require("neoscroll.scroll")
 
-
 -- Colorscheme changes can clear the transparent highlight used by guicursor.
 local hl_callback = function()
   vim.api.nvim_set_hl(
@@ -41,24 +40,13 @@ vim.api.nvim_create_autocmd("WinClosed", {
   callback = function(event) stop_window(tonumber(event.match)) end,
 })
 
-local function is_float(n)
-  return math.floor(math.abs(n)) ~= math.abs(n)
-end
-
 -- Round fractional window distances symmetrically. Even a tiny nonzero
 -- fraction should move one row in a short split.
-local function get_lines_from_win_fraction(fraction, winid)
-  local height_fraction = fraction * vim.api.nvim_win_get_height(winid)
-  local lines
-  if height_fraction < 0 then
-    lines = -math.floor(math.abs(height_fraction) + 0.5)
-  else
-    lines = math.floor(height_fraction + 0.5)
-  end
-  if lines == 0 then
-    return fraction < 0 and -1 or 1
-  end
-  return lines
+local function row_count(distance, winid)
+  if distance == math.floor(distance) then return distance end
+  local height = vim.api.nvim_win_get_height(winid)
+  local rows = math.max(1, math.floor(math.abs(distance) * height + 0.5))
+  return distance < 0 and -rows or rows
 end
 
 local neoscroll = {}
@@ -109,7 +97,6 @@ end
 ---@type neoscroll.ScrollOpts
 local default_scroll_opts = {
   move_cursor = true,
-  duration = 250,
   winid = 0,
 }
 
@@ -137,10 +124,7 @@ function neoscroll.new_scroll(lines, opts)
   end
   scroll = scroll or animations.new(winid)
   scroll.opts = opts
-  scroll.opts.duration = config.duration_multiplier * scroll.opts.duration
-  if is_float(lines) then
-    lines = get_lines_from_win_fraction(lines, scroll.opts.winid)
-  end
+  lines = row_count(lines, winid)
   local remaining = scroll:lines_to_scroll()
   if remaining * lines < 0 and math.abs(remaining) > math.abs(lines) then
     -- Reverse input brakes the current scroll over at most one keypress.
@@ -155,7 +139,7 @@ function neoscroll.new_scroll(lines, opts)
   end
   -- Anchor the cursor to a screen row while the view moves. Near a margin,
   -- use the row Neovim allows under 'scrolloff'.
-  local data = window.get_data(scroll.opts.winid)
+  local data = window.get_data(winid)
   local half_window = math.floor(data.window_height / 2)
   if data.scrolloff >= half_window then
     scroll.initial_cursor_win_line = half_window
@@ -187,19 +171,12 @@ function neoscroll.new_scroll(lines, opts)
     end
     return scroll:lines_to_scroll() ~= 0
   end
-  local function start()
-    if not scroll.session then
-      local move_window, move_cursor = logic.who_scrolls(data, opts.move_cursor, lines)
-      if not (move_window or move_cursor) then return end
-      scroll:set_up()
-    end
-    if scroll.session then scroll:animate(opts.duration, opts.easing, frame) end
+  -- Skip hooks and timers for a new motion that cannot take its first step.
+  if not scroll.session then
+    local move_window, move_cursor = logic.who_scrolls(data, opts.move_cursor, lines)
+    if not (move_window or move_cursor) then return end
   end
-  local ok, err = pcall(start)
-  if not ok then
-    scroll:tear_down()
-    error(err)
-  end
+  scroll:start(frame)
 end
 
 ---@class neoscroll.PageOpts: neoscroll.MotionOpts
@@ -288,7 +265,7 @@ local function jump(command, opts, easing, info, winid)
   -- and 1G means the first.
   local keys = (count > 0 and tostring(count) or "") .. command
   require("neoscroll.view").move(keys, {
-    duration = opts.duration or opts.half_win_duration or 250,
+    duration = opts.duration or opts.half_win_duration,
     easing = opts.easing, info = opts.info, winid = opts.winid, move_cursor = true,
   }, "jump")
 end

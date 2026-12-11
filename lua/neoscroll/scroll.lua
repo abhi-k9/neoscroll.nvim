@@ -82,7 +82,6 @@ function scroll:set_up()
   -- the hook can find the session and tear it down.
   self.session = session
   active[self.winid] = self
-  self.scrolling = true
   self.timer = vim.uv.new_timer()
   if config.pre_hook then
     window.call(self.winid, function() config.pre_hook(session.info) end)
@@ -130,7 +129,6 @@ function scroll:tear_down()
   active[self.winid] = nil
   self.timer:stop()
   self.timer:close()
-  self.scrolling = false
   if session.hidden then
     cursor_users = cursor_users - 1
     if cursor_users == 0 and vim.o.guicursor == hidden_cursor then vim.o.guicursor = saved_cursor end
@@ -154,6 +152,22 @@ function scroll:tear_down()
     else
       hook()
     end
+  end
+end
+
+---Start or retarget a motion. A pre-hook can close the window during setup.
+---@param frame fun(progress: number): boolean
+function scroll:start(frame)
+  local ok, err = pcall(function()
+    if not self.session then self:set_up() end
+    if self.session then
+      local duration = (self.opts.duration or 250) * config.duration_multiplier
+      self:animate(duration, self.opts.easing, frame)
+    end
+  end)
+  if not ok then
+    self:tear_down()
+    error(err)
   end
 end
 

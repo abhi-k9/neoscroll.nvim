@@ -1,7 +1,6 @@
 -- Centered half-pages, half-pages inside a clipped wrap, and buffer jumps
 -- share this path because Neovim can compute their exact destination.
 local animations = require("neoscroll.scroll")
-local config = require("neoscroll.config").opts
 local window = require("neoscroll.window")
 
 local function between(first, last, progress)
@@ -61,17 +60,7 @@ local function move(keys, opts, kind)
     end)
     return progress < 1
   end
-  local function start()
-    if not animation.session then animation:set_up() end
-    if animation.session then
-      animation:animate((opts.duration or 250) * config.duration_multiplier, opts.easing, render)
-    end
-  end
-  local ok, err = pcall(start)
-  if not ok then
-    animation:tear_down()
-    error(err)
-  end
+  animation:start(render)
 end
 
 return { move = move }
