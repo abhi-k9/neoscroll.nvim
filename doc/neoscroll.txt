@@ -88,6 +88,14 @@ neoscroll.scroll({lines}, {opts})                         *neoscroll.scroll()*
 >lua
     require("neoscroll").scroll(0.25, { move_cursor = false, duration = 120 })
 <
+neoscroll.is_scrolling([{winid}])                   *neoscroll.is_scrolling()*
+    Return true while the window owns an active animation.
+
+neoscroll.stop([{winid}])                                   *neoscroll.stop()*
+    Cancel at the current position, release state and call the post-hook.
+    Return true if a motion was stopped. Both functions use the current window
+    when winid is omitted or zero.
+
 Page motions                                      *neoscroll-helper-functions*
 
 neoscroll.ctrl_u([{opts}])                                *neoscroll.ctrl_u()*

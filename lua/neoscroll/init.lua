@@ -27,25 +27,45 @@ vim.api.nvim_create_autocmd(
 -- Leaving a window cancels its motion. WinClosed also catches a background
 -- preview that disappears without ever receiving focus.
 local teardown_group = vim.api.nvim_create_augroup("NeoscrollTearDown", {})
-local function stop_window(winid)
-  local animation = animations.get(winid)
-  if animation then animation:tear_down() end
+local neoscroll = {}
+
+local function current_motion(winid)
+  if not winid or winid == 0 then winid = vim.api.nvim_get_current_win() end
+  return animations.get(winid)
 end
+
+---Whether a motion is active in this window, including during its pre-hook.
+---@param winid? integer
+---@return boolean
+function neoscroll.is_scrolling(winid)
+  return current_motion(winid) ~= nil
+end
+
+---Cancel at the current position. Calling stop again is harmless.
+---@param winid? integer
+---@return boolean stopped
+function neoscroll.stop(winid)
+  local animation = current_motion(winid)
+  if not animation then return false end
+  animation:tear_down()
+  return true
+end
+
 -- Cancel before the next key can edit text. The frame guard also covers
 -- suppressed events and calls made from custom mappings.
 vim.api.nvim_create_autocmd("ModeChanged", {
   group = teardown_group,
   callback = function()
-    if not window.can_move(0) then stop_window(vim.api.nvim_get_current_win()) end
+    if not window.can_move(0) then neoscroll.stop() end
   end,
 })
 vim.api.nvim_create_autocmd({ "WinLeave", "InsertEnter", "BufWinLeave" }, {
   group = teardown_group,
-  callback = function() stop_window(vim.api.nvim_get_current_win()) end,
+  callback = function() neoscroll.stop() end,
 })
 vim.api.nvim_create_autocmd("WinClosed", {
   group = teardown_group,
-  callback = function(event) stop_window(tonumber(event.match)) end,
+  callback = function(event) neoscroll.stop(tonumber(event.match)) end,
 })
 
 -- Round fractional window distances symmetrically. Even a tiny nonzero
@@ -56,8 +76,6 @@ local function row_count(distance, winid)
   local rows = math.max(1, math.floor(math.abs(distance) * height + 0.5))
   return distance < 0 and -rows or rows
 end
-
-local neoscroll = {}
 
 ---@class neoscroll.MotionOpts
 ---@field winid? integer Target window ID. Zero or omission selects the current window.

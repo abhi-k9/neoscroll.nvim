@@ -22,6 +22,17 @@ describe("scrolling a background window", function()
     if api.nvim_win_is_valid(target) then api.nvim_win_close(target, true) end
   end)
 
+  it("reports and cancels only the requested window", function()
+    neoscroll.scroll(9, { winid = target, duration = 100 })
+    assert.is_true(neoscroll.is_scrolling(target))
+    assert.is_false(neoscroll.is_scrolling(0))
+    assert.is_false(neoscroll.stop())
+    assert.is_true(neoscroll.stop(target))
+    assert.is_false(neoscroll.stop(target))
+    assert.is_false(neoscroll.is_scrolling(target))
+    assert.equals(51, api.nvim_win_get_cursor(target)[1])
+  end)
+
   it("uses the target's half page without changing focus", function()
     neoscroll.ctrl_d({ winid = target, duration = 30 })
     finish(300, target)
