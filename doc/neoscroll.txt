@@ -57,8 +57,8 @@ asynchronously. Use |neoscroll-hooks| for work that depends on completion.
 neoscroll.setup([{opts}])              *neoscroll.setup()* *neoscroll-setup()*
     Apply the supplied |neoscroll-options| and install the selected mappings
     and performance-mode commands. Omitted settings keep their current values.
-    Calling setup again installs the newly listed keys. Previously installed
-    mappings remain until removed or replaced with Neovim's keymap API.
+    Changing the mappings list removes obsolete Neoscroll mappings. Your
+    replacements and buffer-local mappings are preserved.
 
 neoscroll.scroll({lines}, {opts})                         *neoscroll.scroll()*
     Positive distances scroll down and negative distances scroll up. An
@@ -251,9 +251,11 @@ takes precedence over the global setting.
     Short forms of the buffer commands.
 
 :NeoscrollEnableGlobalPM                            *:NeoscrollEnableGlobalPM*
-:NeoscrollDisableGlobalePM                        *:NeoscrollDisableGlobalePM*
-    Enable or disable the global setting. The disable command is spelled
-    "GlobalePM". :NeoscrollDisablGlobalePM is an older alias.
+:NeoscrollDisableGlobalPM                          *:NeoscrollDisableGlobalPM*
+    Enable or disable the global setting. The historical aliases
+    :NeoscrollDisableGlobalePM and :NeoscrollDisablGlobalePM still work.
+    An explicit performance_mode value in setup overrides the global command.
+                                                   *:NeoscrollDisableGlobalePM*
 
 ==============================================================================
 Telescope                                      *neoscroll-telescope_scroll_fn*

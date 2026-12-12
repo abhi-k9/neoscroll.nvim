@@ -203,62 +203,17 @@ neoscroll.telescope_scroll_fn = function(self, direction)
   neoscroll.scroll(direction, opts)
 end
 
-local function viewport(key, distance)
-  if vim.v.count == 0 then
-    return neoscroll.scroll(distance, { move_cursor = false, duration = 100 })
-  end
-  local keys = tostring(vim.v.count) .. vim.keycode(key)
-  require("neoscroll.view").move(keys, { move_cursor = false, duration = 100 }, key)
-end
-
-local function_mappings = {
-  ["<C-u>"] = function() neoscroll.ctrl_u({ count = vim.v.count }) end,
-  ["<C-d>"] = function() neoscroll.ctrl_d({ count = vim.v.count }) end,
-  ["<C-b>"] = function() neoscroll.ctrl_b({ duration = 450, count = vim.v.count }) end,
-  ["<C-f>"] = function() neoscroll.ctrl_f({ duration = 450, count = vim.v.count }) end,
-  ["<C-y>"] = function() viewport("<C-y>", -0.1) end,
-  ["<C-e>"] = function() viewport("<C-e>", 0.1) end,
-  zt = function() neoscroll.zt({ count = vim.v.count }) end,
-  zz = function() neoscroll.zz({ count = vim.v.count }) end,
-  zb = function() neoscroll.zb({ count = vim.v.count }) end,
-  G = function() neoscroll.G({ count = vim.v.count }) end,
-  gg = function() neoscroll.gg({ count = vim.v.count }) end,
-}
-
----Reject unknown built-in keys before installing any mappings.
----@param mappings string[]
-local function validate_mappings(mappings)
-  for _, key in ipairs(mappings) do
-    if not function_mappings[key] then
-      error(("Unknown Neoscroll mapping '%s'. See :help neoscroll-default-mappings " ..
-        "or :help neoscroll-functions."):format(key))
-    end
-  end
-end
-
 ---Apply configuration and install mappings and commands. See :help neoscroll-options.
 ---@param custom_opts? neoscroll.Config
 function neoscroll.setup(custom_opts)
   custom_opts = custom_opts or {}
+  local mappings = require("neoscroll.mappings")
   if custom_opts.mappings ~= nil then
-    validate_mappings(custom_opts.mappings)
+    mappings.validate(custom_opts.mappings)
   end
   require("neoscroll.config").set_options(custom_opts)
-  local modes = { "n", "x" }
-  for _, key in ipairs(config.mappings) do
-    vim.keymap.set(modes, key, function_mappings[key])
-  end
-  vim.cmd("command! NeoscrollEnablePM let b:neoscroll_performance_mode = v:true")
-  vim.cmd("command! NeoscrollDisablePM let b:neoscroll_performance_mode = v:false")
-  vim.cmd("command! NeoscrollEnableBufferPM let b:neoscroll_performance_mode = v:true")
-  vim.cmd("command! NeoscrollDisableBufferPM let b:neoscroll_performance_mode = v:false")
-  vim.cmd("command! NeoscrollEnableGlobalPM let g:neoscroll_performance_mode = v:true")
-  vim.cmd("command! NeoscrollDisableGlobalePM let g:neoscroll_performance_mode = v:false")
-  -- Older configurations may still invoke this spelling.
-  vim.cmd("command! NeoscrollDisablGlobalePM let g:neoscroll_performance_mode = v:false")
-  if config.performance_mode then
-    vim.g.neoscroll_performance_mode = true
-  end
+  mappings.install(config.mappings)
+  require("neoscroll.commands").install()
 end
 
 return neoscroll

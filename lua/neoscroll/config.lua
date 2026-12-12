@@ -51,6 +51,10 @@ config.opts = vim.deepcopy(config.default_options)
 -- later setup() is visible to those modules. List-valued options replace lists.
 ---@param custom_opts neoscroll.Config
 function config.set_options(custom_opts)
+  -- Do not reset a command override when setup only changes unrelated fields.
+  if custom_opts.performance_mode ~= nil then
+    vim.g.neoscroll_performance_mode = custom_opts.performance_mode
+  end
   for key, value in pairs(custom_opts) do
     if key == "easing_function" then key = "easing" end
     config.opts[key] = value
