@@ -16,8 +16,23 @@ describe("native alignment and counts", function()
   end
 
   n.setup({ duration_multiplier = 0.1 })
-  for _, keys in ipairs({ "ztzt", "zbzb", "ztzb", "zbzt", "ztzz", "zbzz", "30zt", "30zz",
-      "30zb", "3<C-d>", "3<C-u>", "2<C-f>", "2<C-b>", "3<C-y>", "3<C-e>" }) do
+  for _, keys in ipairs({
+    "ztzt",
+    "zbzb",
+    "ztzb",
+    "zbzt",
+    "ztzz",
+    "zbzz",
+    "30zt",
+    "30zz",
+    "30zb",
+    "3<C-d>",
+    "3<C-u>",
+    "2<C-f>",
+    "2<C-b>",
+    "3<C-y>",
+    "3<C-e>",
+  }) do
     it("matches " .. keys, function()
       assert.same(motion(keys, false, 0), motion(keys, true, 0))
     end)

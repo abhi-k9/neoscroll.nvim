@@ -12,31 +12,42 @@ local function pause_highlighting(buf)
     highlights[buf].users = highlights[buf].users + 1
     return
   end
-  local state = { users = 1, syntax = vim.bo[buf].syntax }
-  highlights[buf] = state
+  local saved = { users = 1, syntax = vim.bo[buf].syntax }
+  highlights[buf] = saved
   vim.bo[buf].syntax = "OFF"
   local highlighter = vim.treesitter.highlighter.active[buf]
   if highlighter then
-    state.language = highlighter.tree:lang()
+    saved.language = highlighter.tree:lang()
     vim.treesitter.stop(buf)
   end
 end
 
 local function resume_highlighting(buf)
-  local state = highlights[buf]
-  state.users = state.users - 1
-  if state.users > 0 then return end
+  local saved = highlights[buf]
+  saved.users = saved.users - 1
+  if saved.users > 0 then
+    return
+  end
   highlights[buf] = nil
-  if not vim.api.nvim_buf_is_loaded(buf) then return end
-  if vim.bo[buf].syntax == "OFF" then vim.bo[buf].syntax = state.syntax end
-  if state.language and not vim.treesitter.highlighter.active[buf] then
-    vim.treesitter.start(buf, state.language)
+  if not vim.api.nvim_buf_is_loaded(buf) then
+    return
+  end
+  if vim.bo[buf].syntax == "OFF" then
+    vim.bo[buf].syntax = saved.syntax
+  end
+  if saved.language and not vim.treesitter.highlighter.active[buf] then
+    vim.treesitter.start(buf, saved.language)
   end
 end
 
 function state.acquire(winid, session, move_cursor)
-  if config.hide_cursor and move_cursor and winid == vim.api.nvim_get_current_win()
-      and vim.o.termguicolors and vim.o.guicursor ~= "" then
+  if
+    config.hide_cursor
+    and move_cursor
+    and winid == vim.api.nvim_get_current_win()
+    and vim.o.termguicolors
+    and vim.o.guicursor ~= ""
+  then
     session.cursor_style = vim.o.guicursor
     vim.o.guicursor = hidden_cursor
   end
@@ -59,10 +70,14 @@ function state.acquire(winid, session, move_cursor)
   end
 
   local performance_mode = vim.b[session.buf].neoscroll_performance_mode
-  if performance_mode == nil then performance_mode = vim.g.neoscroll_performance_mode end
+  if performance_mode == nil then
+    performance_mode = vim.g.neoscroll_performance_mode
+  end
   if performance_mode and move_cursor then
     session.performance = true
-    window.call(winid, function() pause_highlighting(session.buf) end)
+    window.call(winid, function()
+      pause_highlighting(session.buf)
+    end)
   end
 end
 
@@ -72,10 +87,14 @@ function state.release(winid, session)
   end
   if session.events and vim.api.nvim_win_is_valid(winid) then
     local ignored = vim.split(vim.wo[winid].eventignorewin, ",", { trimempty = true })
-    local keep = vim.tbl_filter(function(event) return not session.events[event] end, ignored)
+    local keep = vim.tbl_filter(function(event)
+      return not session.events[event]
+    end, ignored)
     vim.wo[winid].eventignorewin = table.concat(keep, ",")
   end
-  if session.performance then resume_highlighting(session.buf) end
+  if session.performance then
+    resume_highlighting(session.buf)
+  end
 end
 
 return state

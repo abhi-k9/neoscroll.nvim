@@ -4,7 +4,9 @@ local commands = {}
 local installed = false
 
 function commands.install()
-  if installed then return end
+  if installed then
+    return
+  end
   local function register(name, scope, value)
     vim.api.nvim_create_user_command("Neoscroll" .. name, function()
       scope.neoscroll_performance_mode = value

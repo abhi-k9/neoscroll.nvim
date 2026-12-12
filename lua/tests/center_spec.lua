@@ -28,7 +28,9 @@ describe("centered half pages", function()
   it("extends a repeated half-page from the previous destination", function()
     vim.cmd("normal! 80Gzt")
     local start = vim.fn.winsaveview()
-    for _ = 1, 2 do n.ctrl_d({ duration = 40 }) end
+    for _ = 1, 2 do
+      n.ctrl_d({ duration = 40 })
+    end
     finish(300)
     assert.equals(start.lnum + 2 * vim.wo.scroll, vim.fn.line("."))
   end)

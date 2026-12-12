@@ -14,7 +14,9 @@ describe("input during scrolling", function()
     n.setup({ mappings = { "<C-d>", "G" } })
   end)
 
-  after_each(function() keys("<Esc>") end)
+  after_each(function()
+    keys("<Esc>")
+  end)
 
   for _, sequence in ipairs({ "gh<C-d>", "gH<C-d>", "<C-d>gh", "v<C-d>", "V<C-d>" }) do
     it("keeps the buffer unchanged through " .. sequence, function()

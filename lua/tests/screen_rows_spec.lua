@@ -51,12 +51,20 @@ describe("scrolling displayed rows", function()
   end)
 
   it("passes concealed Markdown fences in both directions", function()
-    api.nvim_buf_set_lines(0, 0, -1, false, vim.split(string.rep("```lua\ncode\n```\n\n", 24), "\n"))
+    api.nvim_buf_set_lines(
+      0,
+      0,
+      -1,
+      false,
+      vim.split(string.rep("```lua\ncode\n```\n\n", 24), "\n")
+    )
     local ns = api.nvim_create_namespace("neoscroll-conceal")
     vim.wo.conceallevel = 2
     vim.wo.concealcursor = "n"
     for i, line in ipairs(api.nvim_buf_get_lines(0, 0, -1, false)) do
-      if line:match("^```") then api.nvim_buf_set_extmark(0, ns, i-1, 0, { conceal_lines = "" }) end
+      if line:match("^```") then
+        api.nvim_buf_set_extmark(0, ns, i - 1, 0, { conceal_lines = "" })
+      end
     end
     neoscroll.scroll(12, { duration = 40 })
     finish()

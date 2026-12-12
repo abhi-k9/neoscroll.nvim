@@ -11,7 +11,9 @@ local ctrl_e = vim.keycode("<C-e>")
 -- Round fractional window distances symmetrically. Even a tiny nonzero
 -- fraction should move one row in a short split.
 local function row_count(distance, winid)
-  if distance == math.floor(distance) then return distance end
+  if distance == math.floor(distance) then
+    return distance
+  end
   local height = vim.api.nvim_win_get_height(winid)
   local rows = math.max(1, math.floor(math.abs(distance) * height + 0.5))
   return distance < 0 and -rows or rows
@@ -32,7 +34,9 @@ local function step(self, lines_to_scroll, scroll_window, scroll_cursor)
     end
     -- Scrolling the view can already displace the cursor. Measure its new
     -- row before using gj/gk to bring it back to the anchor.
-    if scroll_window then normal(direction > 0 and ctrl_e or ctrl_y) end
+    if scroll_window then
+      normal(direction > 0 and ctrl_e or ctrl_y)
+    end
     if scroll_cursor then
       local rows = 1
       if scroll_window then
@@ -43,18 +47,27 @@ local function step(self, lines_to_scroll, scroll_window, scroll_cursor)
       end
     end
     local after = vim.fn.winsaveview()
-    local cursor_moved = before.lnum ~= after.lnum or before.col ~= after.col or before.coladd ~= after.coladd
-    local view_moved = before.topline ~= after.topline or before.skipcol ~= after.skipcol
+    local cursor_moved = before.lnum ~= after.lnum
+      or before.col ~= after.col
+      or before.coladd ~= after.coladd
+    local view_moved = before.topline ~= after.topline
+      or before.skipcol ~= after.skipcol
       or before.topfill ~= after.topfill
-    if not cursor_moved and not view_moved then return 0 end
+    if not cursor_moved and not view_moved then
+      return 0
+    end
     -- A stationary cursor is a screen-row reference when a wrapped line or
     -- virtual text moves through the viewport in a single native scroll.
-    if not cursor_moved then return math.max(1, math.abs(vim.fn.winline() - row)) end
+    if not cursor_moved then
+      return math.max(1, math.abs(vim.fn.winline() - row))
+    end
     return 1
   end
   -- Let the frame's protected call report errors after releasing resources.
   local rows = move()
-  if rows == 0 then return false end
+  if rows == 0 then
+    return false
+  end
   self.relative_line = self.relative_line + direction * math.min(rows, math.abs(lines_to_scroll))
   return true
 end
@@ -79,16 +92,32 @@ local function move(lines, opts)
   -- In the Neovim API, 0 means the window that is current at the time of the
   -- call. Keep its actual ID so later frames still address the same split.
   local winid = opts.winid == 0 and vim.api.nvim_get_current_win() or opts.winid
-  if not window.can_move(winid) then return end
+  if not window.can_move(winid) then
+    return
+  end
   opts.winid = winid
   local scroll = animations.get(winid)
   -- Relative input can extend an existing row target. A saved-view motion
   -- (kind is set) or a change to move_cursor needs a fresh session.
-  if scroll and (not scroll:valid() or scroll.kind or scroll.opts.move_cursor ~= opts.move_cursor or scroll.opts.cursor_only ~= opts.cursor_only) then
+  if
+    scroll
+    and (
+      not scroll:valid()
+      or scroll.kind
+      or scroll.opts.move_cursor ~= opts.move_cursor
+      or scroll.opts.cursor_only ~= opts.cursor_only
+    )
+  then
     local buf = vim.api.nvim_win_get_buf(winid)
     scroll:tear_down()
     -- A post-hook may already have started a newer motion.
-    if animations.get(winid) or not window.can_move(winid) or vim.api.nvim_win_get_buf(winid) ~= buf then return end
+    if
+      animations.get(winid)
+      or not window.can_move(winid)
+      or vim.api.nvim_win_get_buf(winid) ~= buf
+    then
+      return
+    end
     scroll = nil
   end
   scroll = scroll or animations.new(winid)
@@ -106,7 +135,10 @@ local function move(lines, opts)
     local queued = math.min(math.abs(remaining + lines), MAX_QUEUED_STEPS * math.abs(lines))
     scroll.target_line = scroll.relative_line + (lines < 0 and -queued or queued)
   end
-  if scroll:lines_to_scroll() == 0 then scroll:tear_down(); return end
+  if scroll:lines_to_scroll() == 0 then
+    scroll:tear_down()
+    return
+  end
   -- Anchor the cursor to a screen row while the view moves. Near a margin,
   -- use the row Neovim allows under 'scrolloff'.
   local data = window.get_data(winid)
@@ -136,23 +168,31 @@ local function move(lines, opts)
       -- cursor inside 'scrolloff'. Recheck before issuing the next motion.
       local geometry = initial or window.get_data(0)
       initial = nil
-      local move_window, move_cursor = logic.who_scrolls(geometry, opts.move_cursor, left, opts.cursor_only)
+      local move_window, move_cursor =
+        logic.who_scrolls(geometry, opts.move_cursor, left, opts.cursor_only)
       if not (move_window or move_cursor) or not step(scroll, left, move_window, move_cursor) then
         return false
       end
-      if not scroll.session or (not immediate and vim.uv.hrtime() >= deadline) then break end
+      if not scroll.session or (not immediate and vim.uv.hrtime() >= deadline) then
+        break
+      end
     end
     return scroll:lines_to_scroll() ~= 0
   end
   -- Skip hooks and timers for a new motion that cannot take its first step.
   if not scroll.session then
-    local move_window, move_cursor = logic.who_scrolls(data, opts.move_cursor, lines, opts.cursor_only)
-    if not (move_window or move_cursor) then return end
+    local move_window, move_cursor =
+      logic.who_scrolls(data, opts.move_cursor, lines, opts.cursor_only)
+    if not (move_window or move_cursor) then
+      return
+    end
   end
   -- Enter a background window once per frame. All the native steps and
   -- geometry queries in that batch run in the same window context.
   scroll:start(function(progress, immediate)
-    return window.call(winid, function() return render_rows(progress, immediate) end)
+    return window.call(winid, function()
+      return render_rows(progress, immediate)
+    end)
   end)
 end
 

@@ -3,7 +3,9 @@ describe("health diagnostics", function()
     require("neoscroll").setup({ mappings = { "zt" } })
     vim.keymap.set("n", "zt", "zz")
     local warn, advice = vim.health.warn, nil
-    vim.health.warn = function(_, suggestions) advice = suggestions end
+    vim.health.warn = function(_, suggestions)
+      advice = suggestions
+    end
     local ok, err = pcall(require("neoscroll.health").check)
     vim.health.warn = warn
     assert.is_true(ok, err)

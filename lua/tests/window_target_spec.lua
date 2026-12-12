@@ -19,7 +19,9 @@ describe("scrolling a background window", function()
     vim.wo.scroll = 8
   end)
   after_each(function()
-    if api.nvim_win_is_valid(target) then api.nvim_win_close(target, true) end
+    if api.nvim_win_is_valid(target) then
+      api.nvim_win_close(target, true)
+    end
   end)
 
   it("reports and cancels only the requested window", function()

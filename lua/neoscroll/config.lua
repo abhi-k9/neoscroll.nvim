@@ -46,7 +46,7 @@ config.default_options = {
   duration_multiplier = 1.0,
   performance_mode = false,
   easing = "linear",
-  ignored_events = {'WinScrolled', 'CursorMoved'},
+  ignored_events = { "WinScrolled", "CursorMoved" },
   telescope_scroll_opts = { duration = 250 },
 }
 
@@ -65,18 +65,26 @@ end
 
 function config.validate_motion(opts)
   if opts.count ~= nil then
-    assert(nonnegative(opts.count) and opts.count % 1 == 0 and opts.count <= 2147483647,
-      "count must be a nonnegative integer up to 2147483647")
+    assert(
+      nonnegative(opts.count) and opts.count % 1 == 0 and opts.count <= 2147483647,
+      "count must be a nonnegative integer up to 2147483647"
+    )
   end
   if opts.duration ~= nil then
-    assert(nonnegative(opts.duration) or type(opts.duration) == "function",
-      "duration must be a nonnegative number or a callback")
+    assert(
+      nonnegative(opts.duration) or type(opts.duration) == "function",
+      "duration must be a nonnegative number or a callback"
+    )
   end
   if opts.easing ~= nil then
     assert(timing.is_easing(opts.easing), "Invalid Neoscroll easing: " .. tostring(opts.easing))
   end
-  if opts.move_cursor ~= nil then vim.validate("move_cursor", opts.move_cursor, "boolean") end
-  if opts.cursor_only ~= nil then vim.validate("cursor_only", opts.cursor_only, "boolean") end
+  if opts.move_cursor ~= nil then
+    vim.validate("move_cursor", opts.move_cursor, "boolean")
+  end
+  if opts.cursor_only ~= nil then
+    vim.validate("cursor_only", opts.cursor_only, "boolean")
+  end
   assert(not opts.cursor_only or opts.move_cursor ~= false, "cursor_only requires move_cursor")
 end
 
@@ -122,16 +130,23 @@ function config.set_options(custom_opts)
   vim.validate("options", custom_opts, "table")
   local update = vim.tbl_extend("force", {}, custom_opts)
   if update.easing_function ~= nil then
-    if update.easing == nil then update.easing = update.easing_function end
+    if update.easing == nil then
+      update.easing = update.easing_function
+    end
     update.easing_function = nil
     vim.notify_once("Neoscroll: easing_function is deprecated. Use easing.", vim.log.levels.WARN)
   end
   if update.use_local_scrolloff ~= nil then
     update.use_local_scrolloff = nil
-    vim.notify_once("Neoscroll: use_local_scrolloff is obsolete. Neovim resolves scrolloff.", vim.log.levels.WARN)
+    vim.notify_once(
+      "Neoscroll: use_local_scrolloff is obsolete. Neovim resolves scrolloff.",
+      vim.log.levels.WARN
+    )
   end
   config.validate(update)
-  if update.performance_mode ~= nil then vim.g.neoscroll_performance_mode = update.performance_mode end
+  if update.performance_mode ~= nil then
+    vim.g.neoscroll_performance_mode = update.performance_mode
+  end
   for key, value in pairs(update) do
     config.opts[key] = type(value) == "table" and vim.deepcopy(value) or value
   end

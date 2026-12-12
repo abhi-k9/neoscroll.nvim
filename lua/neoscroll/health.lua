@@ -14,7 +14,10 @@ function health.check()
     return
   end
   local ok, err = pcall(config.validate, config.opts)
-  if not ok then report.error(tostring(err)); return end
+  if not ok then
+    report.error(tostring(err))
+    return
+  end
   report.ok("Configuration is valid")
   local mappings = require("neoscroll.mappings")
   local conflicts = {}
@@ -35,7 +38,9 @@ function health.check()
   if config.opts.reduced_motion or config.opts.duration_multiplier == 0 then
     report.info("Animations are disabled globally by timing settings")
   end
-  if config.excluded(0) then report.info("The current buffer is excluded from animation") end
+  if config.excluded(0) then
+    report.info("The current buffer is excluded from animation")
+  end
 end
 
 return health

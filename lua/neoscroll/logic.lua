@@ -34,19 +34,26 @@ function logic.who_scrolls(data, move_cursor, direction, cursor_only)
   local margin = config.respect_scrolloff and data.scrolloff or 0
   if cursor_only then
     -- gj/gk move the view only when the cursor crosses its screen margin.
-    if direction < 0 then return false, not data.first_line_visible or data.win_lines_above_cursor > margin end
+    if direction < 0 then
+      return false, not data.first_line_visible or data.win_lines_above_cursor > margin
+    end
     return false, not data.last_line_visible or data.lines_below_cursor > margin
   end
   if direction < 0 and data.first_line_visible then
-    return false, move_cursor and config.cursor_scrolls_alone and data.win_lines_above_cursor > margin
+    return false,
+      move_cursor and config.cursor_scrolls_alone and data.win_lines_above_cursor > margin
   end
   if direction > 0 and data.last_line_visible then
     if not move_cursor then
       -- Viewport-only motion can expose empty rows until EOF reaches the top.
       return data.lines_below_cursor > 0 or data.win_lines_above_cursor > 0, false
     end
-    if data.lines_below_cursor <= margin then return false, false end
-    if config.stop_eof then return false, config.cursor_scrolls_alone end
+    if data.lines_below_cursor <= margin then
+      return false, false
+    end
+    if config.stop_eof then
+      return false, config.cursor_scrolls_alone
+    end
   end
   return true, move_cursor and not cursor_in_scrolloff(data, direction)
 end

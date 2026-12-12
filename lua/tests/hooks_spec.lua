@@ -12,14 +12,20 @@ describe("paired hooks", function()
     vim.cmd("normal! 40Gzz")
     calls = {}
     n.setup({
-      pre_hook = function(info) table.insert(calls, "pre " .. info) end,
-      post_hook = function(info) table.insert(calls, "post " .. info) end,
+      pre_hook = function(info)
+        table.insert(calls, "pre " .. info)
+      end,
+      post_hook = function(info)
+        table.insert(calls, "post " .. info)
+      end,
     })
   end)
 
   after_each(function()
     n.stop(target)
-    if api.nvim_win_is_valid(target) then api.nvim_win_close(target, true) end
+    if api.nvim_win_is_valid(target) then
+      api.nvim_win_close(target, true)
+    end
   end)
 
   it("cleans up once with the initial info on cancellation", function()
@@ -31,7 +37,11 @@ describe("paired hooks", function()
   end)
 
   it("runs cleanup when the pre-hook changes windows", function()
-    n.setup({ pre_hook = function() api.nvim_set_current_win(main) end })
+    n.setup({
+      pre_hook = function()
+        api.nvim_set_current_win(main)
+      end,
+    })
     n.scroll(5, { info = "switch" })
     assert.same({ "post switch" }, calls)
     assert.is_false(n.is_scrolling(target))
@@ -40,8 +50,13 @@ describe("paired hooks", function()
   it("restores user state when a pre-hook fails", function()
     vim.wo.cursorline = true
     n.setup({
-      pre_hook = function() vim.wo.cursorline = false; error("failed pre-hook") end,
-      post_hook = function() vim.wo.cursorline = true end,
+      pre_hook = function()
+        vim.wo.cursorline = false
+        error("failed pre-hook")
+      end,
+      post_hook = function()
+        vim.wo.cursorline = true
+      end,
     })
     local ok, err = pcall(n.scroll, 5, {})
     assert.is_false(ok)
@@ -51,7 +66,11 @@ describe("paired hooks", function()
   end)
 
   it("allows the post-hook to close a window during replacement", function()
-    n.setup({ post_hook = function() api.nvim_win_close(target, true) end })
+    n.setup({
+      post_hook = function()
+        api.nvim_win_close(target, true)
+      end,
+    })
     n.scroll(5, { info = "close" })
     n.gg()
     assert.is_false(api.nvim_win_is_valid(target))

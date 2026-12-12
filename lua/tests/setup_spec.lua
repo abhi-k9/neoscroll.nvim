@@ -20,12 +20,18 @@ describe("reconfiguring Neoscroll", function()
   it("rejects an invalid update before applying other fields", function()
     n.setup({ hide_cursor = true, mappings = {} })
     for _, opts in ipairs({
-      { easing = "snie" }, { ignored_events = { "NotAnEvent" } },
-      { duration_multiplier = -1 }, { telescope_scroll_opts = { duration = "fast" } },
-      { unknown = 3 }, { mappings = { "wrong" } }, { excluded_filetypes = "help" },
+      { easing = "snie" },
+      { ignored_events = { "NotAnEvent" } },
+      { duration_multiplier = -1 },
+      { telescope_scroll_opts = { duration = "fast" } },
+      { unknown = 3 },
+      { mappings = { "wrong" } },
+      { excluded_filetypes = "help" },
     }) do
       opts.hide_cursor = false
-      assert.has_error(function() n.setup(opts) end)
+      assert.has_error(function()
+        n.setup(opts)
+      end)
       assert.is_true(require("neoscroll.config").opts.hide_cursor)
     end
   end)

@@ -14,14 +14,24 @@ end
 ---@param kind string Identifies motions that can reuse the active animation in this window.
 local function move(keys, opts, kind)
   local winid = opts.winid
-  if not winid or winid == 0 then winid = vim.api.nvim_get_current_win() end
-  if not window.can_move(winid) then return end
+  if not winid or winid == 0 then
+    winid = vim.api.nvim_get_current_win()
+  end
+  if not window.can_move(winid) then
+    return
+  end
   local animation = animations.get(winid)
   if animation and (not animation:valid() or animation.kind ~= kind) then
     local buf = vim.api.nvim_win_get_buf(winid)
     animation:tear_down()
     -- Teardown calls the user's post-hook, which may start a replacement here.
-    if animations.get(winid) or not window.can_move(winid) or vim.api.nvim_win_get_buf(winid) ~= buf then return end
+    if
+      animations.get(winid)
+      or not window.can_move(winid)
+      or vim.api.nvim_win_get_buf(winid) ~= buf
+    then
+      return
+    end
     animation = nil
   end
   local function plan()
@@ -29,19 +39,25 @@ local function move(keys, opts, kind)
     -- records the visible origin in the jumplist, so plan it from that origin.
     local origin = vim.fn.winsaveview()
     local row = vim.fn.winline()
-    if animation and kind ~= "jump" and kind ~= "align" then vim.fn.winrestview(animation.destination) end
+    if animation and kind ~= "jump" and kind ~= "align" then
+      vim.fn.winrestview(animation.destination)
+    end
     -- normal! bypasses the plugin's own mappings while resolving the target.
     local ok, err = pcall(vim.cmd.normal, { bang = true, args = { keys } })
     local rows = math.abs(vim.fn.winline() - row)
     local destination = vim.fn.winsaveview()
     -- Restore the starting view in the same callback, before any frame draws.
     vim.fn.winrestview(origin)
-    if not ok then error(err) end
+    if not ok then
+      error(err)
+    end
     return { origin, destination, rows }
   end
   local views = window.call(winid, plan)
   local origin, destination = views[1], views[2]
-  if not animation and vim.deep_equal(origin, destination) then return end
+  if not animation and vim.deep_equal(origin, destination) then
+    return
+  end
 
   if kind == "align" then
     -- Measure the effective screen-row change after Neovim has constrained
@@ -53,8 +69,11 @@ local function move(keys, opts, kind)
   local extend = animation and kind ~= "jump" and kind ~= "align"
   animation = animation or animations.new(winid)
   animation.repeats = extend and animation.repeats + 1 or 0
-  animation.distance = math.max(views[3], math.abs(destination.lnum - origin.lnum),
-    math.abs(destination.topline - origin.topline))
+  animation.distance = math.max(
+    views[3],
+    math.abs(destination.lnum - origin.lnum),
+    math.abs(destination.topline - origin.topline)
+  )
   animation.kind = kind
   animation.destination = destination
   animation.opts = opts

@@ -10,9 +10,13 @@ describe("animation exclusions", function()
 
   for _, kind in ipairs({ "filetype", "buftype", "buffer" }) do
     it("uses native counted keys and immediate API motions for " .. kind, function()
-      if kind == "filetype" then vim.bo.filetype = "which_key"
-      elseif kind == "buftype" then vim.bo.buftype = "nofile"
-      else vim.b.neoscroll_disabled = true end
+      if kind == "filetype" then
+        vim.bo.filetype = "which_key"
+      elseif kind == "buftype" then
+        vim.bo.buftype = "nofile"
+      else
+        vim.b.neoscroll_disabled = true
+      end
       api.nvim_feedkeys(vim.keycode("3<C-d>"), "mx", false)
       assert.equals(103, vim.fn.line("."))
       assert.equals(3, vim.wo.scroll)

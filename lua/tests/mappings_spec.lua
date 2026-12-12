@@ -29,13 +29,17 @@ describe("scroll mappings", function()
 
   it("evaluates legacy arguments on keypress and warns once per deprecated API", function()
     local warnings = {}
-    vim.notify = function(message) table.insert(warnings, message) end
+    vim.notify = function(message)
+      table.insert(warnings, message)
+    end
     vim.wo.scroll = 6
     for _ = 1, 2 do
       config.set_mappings({ ["<F6>"] = { "scroll", { "vim.wo.scroll", "true", "0" } } })
     end
     vim.wo.scroll = 3
-    for _ = 1, 2 do api.nvim_feedkeys(vim.keycode("<F6>"), "mx", false) end
+    for _ = 1, 2 do
+      api.nvim_feedkeys(vim.keycode("<F6>"), "mx", false)
+    end
     finish()
     assert.equals(56, vim.fn.line("."))
     assert.equals(2, #warnings)

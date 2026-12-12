@@ -25,12 +25,21 @@ end
 ---Check that the active session still owns the window and buffer it started in.
 function scroll:valid()
   local session = self.session
-  if not session or not window.can_move(self.winid)
-      or vim.api.nvim_win_get_buf(self.winid) ~= session.buf then return false end
+  if
+    not session
+    or not window.can_move(self.winid)
+    or vim.api.nvim_win_get_buf(self.winid) ~= session.buf
+  then
+    return false
+  end
   -- Compare with the last rendered position even while CursorMoved is muted.
-  if not session.cursor then return true end
+  if not session.cursor then
+    return true
+  end
   local pos = vim.api.nvim_win_get_cursor(self.winid)
-  return not session.interrupted and pos[1] == session.cursor[1] and pos[2] == session.cursor[2]
+  return not session.interrupted
+    and pos[1] == session.cursor[1]
+    and pos[2] == session.cursor[2]
     and vim.api.nvim_buf_get_changedtick(session.buf) == session.tick
 end
 
@@ -58,22 +67,35 @@ function scroll:set_up(immediate)
   -- may stop this session, close the window, change setup or raise an error.
   session.post_hook = config.post_hook
   if config.pre_hook then
-    window.call(self.winid, function() config.pre_hook(session.info) end)
+    window.call(self.winid, function()
+      config.pre_hook(session.info)
+    end)
   end
-  if self.session ~= session then return end
-  if not self:valid() then self:tear_down(); return end
+  if self.session ~= session then
+    return
+  end
+  if not self:valid() then
+    self:tear_down()
+    return
+  end
 
-  if not immediate then state.acquire(self.winid, session, self.opts.move_cursor) end
+  if not immediate then
+    state.acquire(self.winid, session, self.opts.move_cursor)
+  end
 end
 
 function scroll:tear_down()
   local session = self.session
-  if not session then return end
+  if not session then
+    return
+  end
   -- Detach before running user code. A post-hook can immediately start a new
   -- motion in this same window.
   self.session = nil
   active[self.winid] = nil
-  if session.listener then vim.on_key(nil, session.listener) end
+  if session.listener then
+    vim.on_key(nil, session.listener)
+  end
   if self.timer then
     self.timer:stop()
     self.timer:close()
@@ -82,8 +104,13 @@ function scroll:tear_down()
   if session.post_hook then
     -- A closed preview or a buffer switch can invalidate the original
     -- window context. Give the hook its original buffer whenever possible.
-    local hook = function() session.post_hook(session.info) end
-    if vim.api.nvim_win_is_valid(self.winid) and vim.api.nvim_win_get_buf(self.winid) == session.buf then
+    local hook = function()
+      session.post_hook(session.info)
+    end
+    if
+      vim.api.nvim_win_is_valid(self.winid)
+      and vim.api.nvim_win_get_buf(self.winid) == session.buf
+    then
       window.call(self.winid, hook)
     elseif vim.api.nvim_buf_is_loaded(session.buf) then
       vim.api.nvim_buf_call(session.buf, hook)
@@ -100,12 +127,20 @@ function scroll:start(frame)
     local duration = timing.duration(self, config)
     -- A macro's next command must see the finished motion, even if a long
     -- relative scroll would normally span several frame budgets.
-    local immediate = config.reduced_motion or duration <= 0 or vim.fn.reg_executing() ~= ""
+    local immediate = config.reduced_motion
+      or duration <= 0
+      or vim.fn.reg_executing() ~= ""
       or require("neoscroll.config").excluded(vim.api.nvim_win_get_buf(self.winid))
-    if not self.session then self:set_up(immediate) end
-    if not self.session then return end
+    if not self.session then
+      self:set_up(immediate)
+    end
+    if not self.session then
+      return
+    end
     if immediate then
-      if self:valid() then frame(1, true) end
+      if self:valid() then
+        frame(1, true)
+      end
       self:tear_down()
     else
       self.timer = self.timer or vim.uv.new_timer()
@@ -128,21 +163,29 @@ function scroll:animate(duration, easing, frame)
   local curve = easing or config.easing
   local function advance(t)
     local progress = timing.progress(curve, t)
-    if self.frame ~= frame or not self:valid() then return false end
+    if self.frame ~= frame or not self:valid() then
+      return false
+    end
     return frame(progress)
   end
   local scheduled
   local function render()
-    if self.frame ~= frame or not self.session then return end
+    if self.frame ~= frame or not self.session then
+      return
+    end
     local elapsed = (vim.uv.hrtime() - start) / 1e6
     local t = math.min(1, elapsed / duration)
     -- Linear easing uses t directly. A relative scroll may still have rows
     -- to process at t == 1 if it exhausted its work budget on the last frame.
     local ok, more = pcall(advance, t)
-    if self.frame ~= frame or not self.session then return end
+    if self.frame ~= frame or not self.session then
+      return
+    end
     if not ok or not more then
       self:tear_down()
-      if not ok then error(more) end
+      if not ok then
+        error(more)
+      end
       return
     end
     self.session.cursor = vim.api.nvim_win_get_cursor(self.winid)

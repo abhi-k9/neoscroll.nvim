@@ -10,18 +10,11 @@ local animations = require("neoscroll.scroll")
 
 -- Colorscheme changes can clear the transparent highlight used by guicursor.
 local hl_callback = function()
-  vim.api.nvim_set_hl(
-    0,
-    "NeoscrollHiddenCursor",
-    { reverse = true, blend = 100 }
-  )
+  vim.api.nvim_set_hl(0, "NeoscrollHiddenCursor", { reverse = true, blend = 100 })
 end
 hl_callback()
 local cursor_group = vim.api.nvim_create_augroup("NeoscrollHiddenCursor", {})
-vim.api.nvim_create_autocmd(
-  { "ColorScheme" },
-  { group = cursor_group, callback = hl_callback }
-)
+vim.api.nvim_create_autocmd({ "ColorScheme" }, { group = cursor_group, callback = hl_callback })
 
 -- Leaving a window cancels its motion. WinClosed also catches a background
 -- preview that disappears without ever receiving focus.
@@ -29,7 +22,9 @@ local teardown_group = vim.api.nvim_create_augroup("NeoscrollTearDown", {})
 local neoscroll = {}
 
 local function current_motion(winid)
-  if not winid or winid == 0 then winid = vim.api.nvim_get_current_win() end
+  if not winid or winid == 0 then
+    winid = vim.api.nvim_get_current_win()
+  end
   return animations.get(winid)
 end
 
@@ -45,7 +40,9 @@ end
 ---@return boolean stopped
 function neoscroll.stop(winid)
   local animation = current_motion(winid)
-  if not animation then return false end
+  if not animation then
+    return false
+  end
   animation:tear_down()
   return true
 end
@@ -55,16 +52,22 @@ end
 vim.api.nvim_create_autocmd("ModeChanged", {
   group = teardown_group,
   callback = function()
-    if not window.can_move(0) then neoscroll.stop() end
+    if not window.can_move(0) then
+      neoscroll.stop()
+    end
   end,
 })
 vim.api.nvim_create_autocmd({ "WinLeave", "InsertEnter", "BufWinLeave" }, {
   group = teardown_group,
-  callback = function() neoscroll.stop() end,
+  callback = function()
+    neoscroll.stop()
+  end,
 })
 vim.api.nvim_create_autocmd("WinClosed", {
   group = teardown_group,
-  callback = function(event) neoscroll.stop(tonumber(event.match)) end,
+  callback = function(event)
+    neoscroll.stop(tonumber(event.match))
+  end,
 })
 
 ---@class neoscroll.MotionOpts
@@ -113,9 +116,13 @@ neoscroll.new_scroll = require("neoscroll.relative").move
 local function page(opts, direction, half)
   opts = vim.tbl_extend("force", opts or {}, { move_cursor = true })
   local winid = opts.winid or 0
-  if not window.can_move(winid) then return end
+  if not window.can_move(winid) then
+    return
+  end
   local center = opts.center
-  if center == nil then center = config.center_half_page end
+  if center == nil then
+    center = config.center_half_page
+  end
   -- Inside a screenful of one wrapped line, native half pages account for the
   -- partially displayed top row and the smoothscroll marker.
   local wrapped_page = false
@@ -129,7 +136,9 @@ local function page(opts, direction, half)
   local count = opts.count or 0
   if count > 0 or (half and (center or wrapped_page)) then
     local key = direction > 0 and "<C-f>" or "<C-b>"
-    if half then key = direction > 0 and "<C-d>" or "<C-u>" end
+    if half then
+      key = direction > 0 and "<C-d>" or "<C-u>"
+    end
     local suffix = half and center and "zz" or ""
     local keys = (count > 0 and tostring(count) or "") .. vim.keycode(key) .. suffix
     require("neoscroll.view").move(keys, opts, key .. suffix)
@@ -140,13 +149,21 @@ local function page(opts, direction, half)
 end
 
 ---@param opts? neoscroll.PageOpts
-function neoscroll.ctrl_u(opts) page(opts, -1, true) end
+function neoscroll.ctrl_u(opts)
+  page(opts, -1, true)
+end
 ---@param opts? neoscroll.PageOpts
-function neoscroll.ctrl_d(opts) page(opts, 1, true) end
+function neoscroll.ctrl_d(opts)
+  page(opts, 1, true)
+end
 ---@param opts? neoscroll.PageOpts
-function neoscroll.ctrl_b(opts) page(opts, -1, false) end
+function neoscroll.ctrl_b(opts)
+  page(opts, -1, false)
+end
 ---@param opts? neoscroll.PageOpts
-function neoscroll.ctrl_f(opts) page(opts, 1, false) end
+function neoscroll.ctrl_f(opts)
+  page(opts, 1, false)
+end
 
 ---@class neoscroll.AlignOpts: neoscroll.MotionOpts
 ---@field count? integer Optional line to align.
@@ -154,7 +171,10 @@ function neoscroll.ctrl_f(opts) page(opts, 1, false) end
 
 local function align(command, opts, easing, info, winid)
   if type(opts) ~= "table" then
-    vim.notify_once("Neoscroll: use " .. command .. "({ half_win_duration = ms })", vim.log.levels.WARN)
+    vim.notify_once(
+      "Neoscroll: use " .. command .. "({ half_win_duration = ms })",
+      vim.log.levels.WARN
+    )
     opts = { half_win_duration = opts, easing = easing, info = info, winid = winid }
   end
   -- Alignment is an absolute destination. Adding relative distances would
@@ -167,11 +187,17 @@ local function align(command, opts, easing, info, winid)
 end
 
 ---@overload fun(opts: neoscroll.AlignOpts)
-function neoscroll.zt(...) align("zt", ...) end
+function neoscroll.zt(...)
+  align("zt", ...)
+end
 ---@overload fun(opts: neoscroll.AlignOpts)
-function neoscroll.zz(...) align("zz", ...) end
+function neoscroll.zz(...)
+  align("zz", ...)
+end
 ---@overload fun(opts: neoscroll.AlignOpts)
-function neoscroll.zb(...) align("zb", ...) end
+function neoscroll.zb(...)
+  align("zb", ...)
+end
 
 ---@class neoscroll.JumpOpts: neoscroll.MotionOpts
 ---@field count? integer Destination line. The mapped command uses v:count by default.
@@ -189,19 +215,28 @@ local function jump(command, opts, easing, info, winid)
   local keys = (count > 0 and tostring(count) or "") .. command
   require("neoscroll.view").move(keys, {
     duration = opts.duration or opts.half_win_duration,
-    easing = opts.easing, info = opts.info, winid = opts.winid, move_cursor = true,
+    easing = opts.easing,
+    info = opts.info,
+    winid = opts.winid,
+    move_cursor = true,
   }, "jump")
 end
 
 ---@overload fun(opts?: neoscroll.JumpOpts)
-function neoscroll.G(...) jump("G", ...) end
+function neoscroll.G(...)
+  jump("G", ...)
+end
 ---@overload fun(opts?: neoscroll.JumpOpts)
-function neoscroll.gg(...) jump("gg", ...) end
+function neoscroll.gg(...)
+  jump("gg", ...)
+end
 
 ---Telescope previewer callback. Copy the shared options before adding this
 ---picker's window ID so simultaneous pickers can target different previews.
 neoscroll.telescope_scroll_fn = function(self, direction)
-  if not (self.state and self.state.winid) then return end
+  if not (self.state and self.state.winid) then
+    return
+  end
   local opts = vim.tbl_extend("force", config.telescope_scroll_opts, { winid = self.state.winid })
   neoscroll.scroll(direction, opts)
 end

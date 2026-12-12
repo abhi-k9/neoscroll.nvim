@@ -6,7 +6,14 @@ local finish = require("tests.wait_for_scroll")
 -- those two cases check only the viewport.
 local cases = {
   { name = "cursor and view", start = "ggM", margin = 3, rows = 7, cursor_delta = 7 },
-  { name = "view only", start = "ggM", margin = 3, rows = 7, cursor_delta = 0, move_cursor = false },
+  {
+    name = "view only",
+    start = "ggM",
+    margin = 3,
+    rows = 7,
+    cursor_delta = 0,
+    move_cursor = false,
+  },
   { name = "first line", start = "gg", margin = 0, rows = 7, cursor_delta = 7 },
   { name = "last line", start = "ggG", margin = 0, rows = -7, cursor_delta = -7 },
   { name = "first line with margin", start = "gg", margin = 3, rows = 7 },
@@ -22,12 +29,16 @@ local function round_trip(case)
   neoscroll.scroll(case.rows, motion)
   finish()
   assert.equals(top + case.rows, vim.fn.line("w0"))
-  if case.cursor_delta then assert.equals(cursor + case.cursor_delta, vim.fn.line(".")) end
+  if case.cursor_delta then
+    assert.equals(cursor + case.cursor_delta, vim.fn.line("."))
+  end
 
   neoscroll.scroll(-case.rows, motion)
   finish()
   assert.equals(top, vim.fn.line("w0"))
-  if case.cursor_delta then assert.equals(cursor, vim.fn.line(".")) end
+  if case.cursor_delta then
+    assert.equals(cursor, vim.fn.line("."))
+  end
 end
 
 local function check_options(opts)
