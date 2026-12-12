@@ -63,6 +63,7 @@ end
 ---@type neoscroll.ScrollOpts
 local default_scroll_opts = {
   move_cursor = true,
+  cursor_only = false,
   winid = 0,
 }
 
@@ -74,6 +75,7 @@ local function move(lines, opts)
     return
   end
   opts = vim.tbl_extend("force", default_scroll_opts, opts or {})
+  assert(not opts.cursor_only or opts.move_cursor, "cursor_only requires move_cursor")
   -- In the Neovim API, 0 means the window that is current at the time of the
   -- call. Keep its actual ID so later frames still address the same split.
   local winid = opts.winid == 0 and vim.api.nvim_get_current_win() or opts.winid
@@ -82,7 +84,7 @@ local function move(lines, opts)
   local scroll = animations.get(winid)
   -- Relative input can extend an existing row target. A saved-view motion
   -- (kind is set) or a change to move_cursor needs a fresh session.
-  if scroll and (not scroll:valid() or scroll.kind or scroll.opts.move_cursor ~= opts.move_cursor) then
+  if scroll and (not scroll:valid() or scroll.kind or scroll.opts.move_cursor ~= opts.move_cursor or scroll.opts.cursor_only ~= opts.cursor_only) then
     local buf = vim.api.nvim_win_get_buf(winid)
     scroll:tear_down()
     -- A post-hook may already have started a newer motion.
@@ -133,7 +135,7 @@ local function move(lines, opts)
       -- cursor inside 'scrolloff'. Recheck before issuing the next motion.
       local geometry = initial or window.get_data(0)
       initial = nil
-      local move_window, move_cursor = logic.who_scrolls(geometry, opts.move_cursor, left)
+      local move_window, move_cursor = logic.who_scrolls(geometry, opts.move_cursor, left, opts.cursor_only)
       if not (move_window or move_cursor) or not step(scroll, left, move_window, move_cursor) then
         return false
       end
@@ -143,7 +145,7 @@ local function move(lines, opts)
   end
   -- Skip hooks and timers for a new motion that cannot take its first step.
   if not scroll.session then
-    local move_window, move_cursor = logic.who_scrolls(data, opts.move_cursor, lines)
+    local move_window, move_cursor = logic.who_scrolls(data, opts.move_cursor, lines, opts.cursor_only)
     if not (move_window or move_cursor) then return end
   end
   -- Enter a background window once per frame. All the native steps and

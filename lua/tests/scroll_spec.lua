@@ -42,6 +42,20 @@ end
 
 describe("relative scrolling", function()
   vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.fn["repeat"]({ "text" }, 200))
+  it("moves only the cursor until a window edge forces the viewport to follow", function()
+    vim.wo.scrolloff = 0
+    vim.cmd("normal! 50Gzz")
+    local top = vim.fn.line("w0")
+    local opts = { cursor_only = true, duration = 20 }
+    neoscroll.scroll(3, opts)
+    finish()
+    assert.equals(53, vim.fn.line("."))
+    assert.equals(top, vim.fn.line("w0"))
+    neoscroll.scroll(vim.fn.winheight(0), opts)
+    finish()
+    assert.equals(53 + vim.fn.winheight(0), vim.fn.line("."))
+    assert.is_true(vim.fn.line("w0") > top)
+  end)
   local values = { false, true }
   for _, stop in ipairs(values) do
     for _, respect in ipairs(values) do

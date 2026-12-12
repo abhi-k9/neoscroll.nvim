@@ -74,6 +74,7 @@ vim.api.nvim_create_autocmd("WinClosed", {
 
 ---@class neoscroll.ScrollOpts: neoscroll.MotionOpts
 ---@field duration? number Requested animation time in milliseconds, before duration_multiplier.
+---@field cursor_only? boolean Use gj/gk and let Neovim keep the cursor visible.
 ---@field move_cursor? boolean Move the cursor with the viewport. Defaults to true.
 
 ---Scroll by signed rows (integer) or a proportion of the target height (non-integer).

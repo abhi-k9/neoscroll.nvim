@@ -74,6 +74,8 @@ neoscroll.scroll({lines}, {opts})                         *neoscroll.scroll()*
       move_cursor  Move the cursor along with the view (default true). With
                    false, scroll only the view. Neovim can still move the
                    cursor to keep it visible or within 'scrolloff'.
+      cursor_only  With true, use gj/gk and let Neovim scroll the viewport
+                   only as needed for visibility. Requires move_cursor=true.
       easing       Per-call curve. Defaults to |neoscroll-easing|.
       winid        Window ID. Omission or 0 selects the current window when
                    the call starts. An explicit ID can target another split.
