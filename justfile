@@ -1,11 +1,16 @@
 alias t := test
 alias f := format
 
-# Run from the checkout root with Plenary loaded by your Neovim config.
-# Inside Neovim, use :PlenaryBustedDirectory lua/tests {minimal_init = 'lua/tests/minimal_init.vim'}
+# Run with Plenary available in your usual Neovim configuration.
 test:
-  nvim --headless -c "PlenaryBustedDirectory lua/tests {minimal_init = 'lua/tests/minimal_init.vim'}" 
+  nvim --headless -c "PlenaryBustedDirectory lua/tests {minimal_init = 'lua/tests/minimal_init.vim'}"
 
-# Format lua files with stylua
+benchmark:
+  nvim --headless -i NONE -u NONE --cmd 'set rtp^=.' -l scripts/benchmark.lua
+
 format:
-  stylua lua/
+  stylua lua scripts
+
+lint:
+  stylua --check lua scripts
+  selene lua scripts
