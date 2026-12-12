@@ -1,6 +1,7 @@
 -- Both motion paths use this per-window timer. The caller renders each frame
 -- and reports whether it has work left. The session owns cleanup in either case.
-local config = require("neoscroll.config").opts
+local settings = require("neoscroll.config")
+local config = settings.opts
 local window = require("neoscroll.window")
 local state = require("neoscroll.state")
 local FRAME_MS = 16
@@ -16,10 +17,37 @@ function scroll.get(winid)
   return active[winid]
 end
 
--- relative_line and target_line are signed distances from the start of a
--- relative scroll. Their difference is the remaining distance through the view.
-function scroll.new(winid)
-  return setmetatable({ winid = winid, relative_line = 0, target_line = 0 }, scroll)
+---Resolve a motion's target once. Window zero means the current split at
+---call time. A running session can only be extended by a compatible motion.
+---@param opts neoscroll.ScrollOpts
+---@param kind? string Nil for relative row movement.
+function scroll.prepare(opts, kind)
+  local winid = opts.winid
+  if not winid or winid == 0 then
+    winid = vim.api.nvim_get_current_win()
+  end
+  if not window.can_move(winid) then
+    return
+  end
+  local motion = active[winid]
+  if motion then
+    if
+      motion:valid()
+      and motion.kind == kind
+      and motion.opts.move_cursor == opts.move_cursor
+      and motion.opts.cursor_only == opts.cursor_only
+    then
+      return motion
+    end
+    local buf = vim.api.nvim_win_get_buf(winid)
+    motion:tear_down()
+    -- A post-hook can close the window, replace the buffer or start a new
+    -- motion. Never overwrite the result with this older request.
+    if active[winid] or not window.can_move(winid) or vim.api.nvim_win_get_buf(winid) ~= buf then
+      return
+    end
+  end
+  return setmetatable({ winid = winid, kind = kind, relative_line = 0, target_line = 0 }, scroll)
 end
 
 ---Check that the active session still owns the window and buffer it started in.
@@ -43,6 +71,7 @@ function scroll:valid()
     and vim.api.nvim_buf_get_changedtick(session.buf) == session.tick
 end
 
+-- Both positions are signed row offsets from the start of the session.
 function scroll:lines_to_scroll()
   return self.target_line - self.relative_line
 end
@@ -130,7 +159,7 @@ function scroll:start(frame)
       or self.opts.duration == 0
       or config.duration_multiplier == 0
       or vim.fn.reg_executing() ~= ""
-      or require("neoscroll.config").excluded(vim.api.nvim_win_get_buf(self.winid))
+      or settings.excluded(vim.api.nvim_win_get_buf(self.winid))
     -- A duration policy cannot re-enable explicitly disabled animation.
     local duration = immediate and 0 or timing.duration(self, config)
     immediate = duration == 0

@@ -1,7 +1,8 @@
 -- Relative motions accumulate signed screen rows for one target window.
 local animations = require("neoscroll.scroll")
 local window = require("neoscroll.window")
-local config = require("neoscroll.config").opts
+local settings = require("neoscroll.config")
+local config = settings.opts
 local logic = require("neoscroll.logic")
 local FRAME_BUDGET_NS = 4 * 1000 * 1000
 local MAX_QUEUED_STEPS = 5
@@ -19,6 +20,47 @@ local function row_count(distance, winid)
   return distance < 0 and -rows or rows
 end
 
+local function normal(keys)
+  vim.cmd.normal({ bang = true, args = { keys } })
+end
+
+-- Return the number of screen rows actually traversed. The frame owns
+-- window context and catches any native command error before teardown.
+local function advance(self, direction, scroll_window, scroll_cursor)
+  local before = vim.fn.winsaveview()
+  local row = vim.fn.winline()
+  -- Scrolling the view can already displace the cursor. Measure its new
+  -- row before using gj/gk to bring it back to the anchor.
+  if scroll_window then
+    normal(direction > 0 and ctrl_e or ctrl_y)
+  end
+  if scroll_cursor then
+    local rows = 1
+    if scroll_window then
+      rows = direction * (self.initial_cursor_win_line - vim.fn.winline())
+    end
+    if rows > 0 then
+      normal(tostring(rows) .. (direction > 0 and "gj" or "gk"))
+    end
+  end
+  local after = vim.fn.winsaveview()
+  local cursor_moved = before.lnum ~= after.lnum
+    or before.col ~= after.col
+    or before.coladd ~= after.coladd
+  local view_moved = before.topline ~= after.topline
+    or before.skipcol ~= after.skipcol
+    or before.topfill ~= after.topfill
+  if not cursor_moved and not view_moved then
+    return 0
+  end
+  -- A stationary cursor is a screen-row reference when a wrapped line or
+  -- virtual text moves through the viewport in a single native scroll.
+  if not cursor_moved then
+    return math.max(1, math.abs(vim.fn.winline() - row))
+  end
+  return 1
+end
+
 ---Apply one native scroll step and credit the displayed rows it traversed.
 ---@param lines_to_scroll integer
 ---@param scroll_window boolean
@@ -26,45 +68,7 @@ end
 ---@return boolean advanced False at a blocked motion or when the view and cursor both stayed put.
 local function step(self, lines_to_scroll, scroll_window, scroll_cursor)
   local direction = lines_to_scroll > 0 and 1 or -1
-  local function move()
-    local before = vim.fn.winsaveview()
-    local row = vim.fn.winline()
-    local function normal(keys)
-      vim.cmd.normal({ bang = true, args = { keys } })
-    end
-    -- Scrolling the view can already displace the cursor. Measure its new
-    -- row before using gj/gk to bring it back to the anchor.
-    if scroll_window then
-      normal(direction > 0 and ctrl_e or ctrl_y)
-    end
-    if scroll_cursor then
-      local rows = 1
-      if scroll_window then
-        rows = direction * (self.initial_cursor_win_line - vim.fn.winline())
-      end
-      if rows > 0 then
-        normal(tostring(rows) .. (direction > 0 and "gj" or "gk"))
-      end
-    end
-    local after = vim.fn.winsaveview()
-    local cursor_moved = before.lnum ~= after.lnum
-      or before.col ~= after.col
-      or before.coladd ~= after.coladd
-    local view_moved = before.topline ~= after.topline
-      or before.skipcol ~= after.skipcol
-      or before.topfill ~= after.topfill
-    if not cursor_moved and not view_moved then
-      return 0
-    end
-    -- A stationary cursor is a screen-row reference when a wrapped line or
-    -- virtual text moves through the viewport in a single native scroll.
-    if not cursor_moved then
-      return math.max(1, math.abs(vim.fn.winline() - row))
-    end
-    return 1
-  end
-  -- Let the frame's protected call report errors after releasing resources.
-  local rows = move()
+  local rows = advance(self, direction, scroll_window, scroll_cursor)
   if rows == 0 then
     return false
   end
@@ -88,39 +92,12 @@ local function move(lines, opts)
     return
   end
   opts = vim.tbl_extend("force", default_scroll_opts, opts or {})
-  require("neoscroll.config").validate_motion(opts)
-  -- In the Neovim API, 0 means the window that is current at the time of the
-  -- call. Keep its actual ID so later frames still address the same split.
-  local winid = opts.winid == 0 and vim.api.nvim_get_current_win() or opts.winid
-  if not window.can_move(winid) then
+  settings.validate_motion(opts)
+  local scroll = animations.prepare(opts)
+  if not scroll then
     return
   end
-  opts.winid = winid
-  local scroll = animations.get(winid)
-  -- Relative input can extend an existing row target. A saved-view motion
-  -- (kind is set) or a change to move_cursor needs a fresh session.
-  if
-    scroll
-    and (
-      not scroll:valid()
-      or scroll.kind
-      or scroll.opts.move_cursor ~= opts.move_cursor
-      or scroll.opts.cursor_only ~= opts.cursor_only
-    )
-  then
-    local buf = vim.api.nvim_win_get_buf(winid)
-    scroll:tear_down()
-    -- A post-hook may already have started a newer motion.
-    if
-      animations.get(winid)
-      or not window.can_move(winid)
-      or vim.api.nvim_win_get_buf(winid) ~= buf
-    then
-      return
-    end
-    scroll = nil
-  end
-  scroll = scroll or animations.new(winid)
+  local winid = scroll.winid
   scroll.opts = opts
   lines = row_count(lines, winid)
   local remaining = scroll:lines_to_scroll()
