@@ -200,6 +200,7 @@ end
 
 ---@class neoscroll.PageOpts: neoscroll.MotionOpts
 ---@field duration? number Requested time in milliseconds.
+---@field count? integer Native page count. Defaults to the mapping count.
 ---@field center? boolean Override center_half_page for CTRL-U and CTRL-D.
 
 local function page(opts, direction, half)
@@ -216,11 +217,14 @@ local function page(opts, direction, half)
       return vim.fn.winsaveview().skipcol > 0 or vim.fn.line("w0") == vim.fn.line("w$")
     end)
   end
-  if half and (center or wrapped_page) then
-    local key = direction > 0 and "<C-d>" or "<C-u>"
-    local count = vim.v.count > 0 and tostring(vim.v.count) or ""
-    local keys = count .. vim.keycode(key) .. (center and "zz" or "")
-    require("neoscroll.view").move(keys, opts, center and key .. "zz" or key)
+  -- Native counted half pages also update the window's 'scroll' option.
+  local count = opts.count or vim.v.count
+  if count > 0 or (half and (center or wrapped_page)) then
+    local key = direction > 0 and "<C-f>" or "<C-b>"
+    if half then key = direction > 0 and "<C-d>" or "<C-u>" end
+    local suffix = half and center and "zz" or ""
+    local keys = (count > 0 and tostring(count) or "") .. vim.keycode(key) .. suffix
+    require("neoscroll.view").move(keys, opts, key .. suffix)
     return
   end
   local lines = half and vim.wo[winid].scroll or vim.api.nvim_win_get_height(winid)
@@ -237,6 +241,7 @@ function neoscroll.ctrl_b(opts) page(opts, -1, false) end
 function neoscroll.ctrl_f(opts) page(opts, 1, false) end
 
 ---@class neoscroll.AlignOpts: neoscroll.MotionOpts
+---@field count? integer Optional line to align.
 ---@field half_win_duration? number Time in milliseconds for half a window of travel.
 
 local function align(command, opts, easing, info, winid)
@@ -244,19 +249,12 @@ local function align(command, opts, easing, info, winid)
     vim.notify_once("Neoscroll: use " .. command .. "({ half_win_duration = ms })", vim.log.levels.WARN)
     opts = { half_win_duration = opts, easing = easing, info = info, winid = winid }
   end
-  winid = opts.winid or 0
-  if not window.can_move(winid) then return end
-  local data = window.get_data(winid)
-  -- The gap between the cursor's current and desired screen rows is how
-  -- far to move the viewport. Longer gaps get proportionally more time.
-  local row = math.ceil(data.window_height / 2)
-  if command == "zt" then row = data.scrolloff + 1 end
-  if command == "zb" then row = data.window_height - data.scrolloff end
-  local lines = data.cursor_win_line - row
-  local duration = (opts.half_win_duration or 250) * math.abs(lines) / (data.window_height / 2)
-  neoscroll.scroll(lines, {
-    duration = duration, move_cursor = false, easing = opts.easing, info = opts.info, winid = winid,
-  })
+  -- Alignment is an absolute destination. Adding relative distances would
+  -- overshoot under key repeat and can run for seconds with scrolloff=999.
+  local count = opts.count or vim.v.count
+  local keys = (count > 0 and tostring(count) or "") .. command
+  local motion = vim.tbl_extend("force", opts, { move_cursor = count > 0 })
+  require("neoscroll.view").move(keys, motion, "align")
 end
 
 ---@overload fun(opts: neoscroll.AlignOpts)
@@ -298,13 +296,21 @@ neoscroll.telescope_scroll_fn = function(self, direction)
   neoscroll.scroll(direction, opts)
 end
 
+local function viewport(key, distance)
+  if vim.v.count == 0 then
+    return neoscroll.scroll(distance, { move_cursor = false, duration = 100 })
+  end
+  local keys = tostring(vim.v.count) .. vim.keycode(key)
+  require("neoscroll.view").move(keys, { move_cursor = false, duration = 100 }, key)
+end
+
 local function_mappings = {
   ["<C-u>"] = neoscroll.ctrl_u,
   ["<C-d>"] = neoscroll.ctrl_d,
   ["<C-b>"] = function() neoscroll.ctrl_b({ duration = 450 }) end,
   ["<C-f>"] = function() neoscroll.ctrl_f({ duration = 450 }) end,
-  ["<C-y>"] = function() neoscroll.scroll(-0.1, { move_cursor = false, duration = 100 }) end,
-  ["<C-e>"] = function() neoscroll.scroll(0.1, { move_cursor = false, duration = 100 }) end,
+  ["<C-y>"] = function() viewport("<C-y>", -0.1) end,
+  ["<C-e>"] = function() viewport("<C-e>", 0.1) end,
   zt = function() neoscroll.zt({}) end,
   zz = function() neoscroll.zz({}) end,
   zb = function() neoscroll.zb({}) end,

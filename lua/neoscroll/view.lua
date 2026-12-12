@@ -1,4 +1,4 @@
--- Centered half-pages, half-pages inside a clipped wrap, and buffer jumps
+-- Alignments, counted motions, centered or clipped half-pages and jumps
 -- share this path because Neovim can compute their exact destination.
 local animations = require("neoscroll.scroll")
 local window = require("neoscroll.window")
@@ -28,19 +28,28 @@ local function move(keys, opts, kind)
     -- Extend a repeated half-page from its pending destination. A native jump
     -- records the visible origin in the jumplist, so plan it from that origin.
     local origin = vim.fn.winsaveview()
-    if animation and kind ~= "jump" then vim.fn.winrestview(animation.destination) end
+    local row = vim.fn.winline()
+    if animation and kind ~= "jump" and kind ~= "align" then vim.fn.winrestview(animation.destination) end
     -- normal! bypasses the plugin's own mappings while resolving the target.
     local ok, err = pcall(vim.cmd.normal, { bang = true, args = { keys } })
+    local rows = math.abs(vim.fn.winline() - row)
     local destination = vim.fn.winsaveview()
     -- Restore the starting view in the same callback, before any frame draws.
     vim.fn.winrestview(origin)
     if not ok then error(err) end
-    return { origin, destination }
+    return { origin, destination, rows }
   end
   local views = window.call(winid, plan)
   local origin, destination = views[1], views[2]
   if not animation and vim.deep_equal(origin, destination) then return end
 
+  if kind == "align" then
+    -- Measure the effective screen-row change after Neovim has constrained
+    -- the margin. Counted commands can also move to a distant buffer line.
+    local height = vim.api.nvim_win_get_height(winid)
+    local distance = math.max(views[3], math.min(height, math.abs(destination.lnum - origin.lnum)))
+    opts.duration = (opts.half_win_duration or 250) * distance / (height / 2)
+  end
   animation = animation or animations.new(winid)
   animation.kind = kind
   animation.destination = destination
