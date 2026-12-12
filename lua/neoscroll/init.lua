@@ -214,6 +214,7 @@ function neoscroll.setup(custom_opts)
   require("neoscroll.config").set_options(custom_opts)
   mappings.install(config.mappings)
   require("neoscroll.commands").install()
+  require("neoscroll.config").configured = true
 end
 
 return neoscroll
