@@ -9,6 +9,17 @@ describe("animation lifecycle", function()
     vim.cmd("normal! 50Gzz")
   end)
 
+  it("does not leave temporary ignores in a split created mid-scroll", function()
+    vim.wo.eventignorewin = "CursorMoved"
+    neoscroll.scroll(8, { duration = 200 })
+    vim.cmd("split")
+    local inherited = vim.wo.eventignorewin
+    vim.cmd("close")
+    assert.equals("CursorMoved", inherited)
+    assert.equals("CursorMoved", vim.wo.eventignorewin)
+    vim.wo.eventignorewin = ""
+  end)
+
   it("ignores zero distance during a running scroll", function()
     neoscroll.scroll(7, { duration = 30 })
     neoscroll.scroll(0, {})

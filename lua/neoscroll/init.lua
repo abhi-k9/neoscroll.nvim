@@ -57,6 +57,15 @@ vim.api.nvim_create_autocmd("ModeChanged", {
     end
   end,
 })
+vim.api.nvim_create_autocmd("WinNewPre", {
+  group = teardown_group,
+  callback = function()
+    local motion = current_motion()
+    if motion then
+      require("neoscroll.state").release_events(motion.winid, motion.session)
+    end
+  end,
+})
 vim.api.nvim_create_autocmd({ "WinLeave", "InsertEnter", "BufWinLeave" }, {
   group = teardown_group,
   callback = function()

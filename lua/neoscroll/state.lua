@@ -81,10 +81,9 @@ function state.acquire(winid, session, move_cursor)
   end
 end
 
-function state.release(winid, session)
-  if session.cursor_style and vim.o.guicursor == hidden_cursor then
-    vim.o.guicursor = session.cursor_style
-  end
+-- A split inherits window options before WinLeave is sent. Restore this
+-- option separately so WinNewPre never has to invoke a user's post-hook.
+function state.release_events(winid, session)
   if session.events and vim.api.nvim_win_is_valid(winid) then
     local ignored = vim.split(vim.wo[winid].eventignorewin, ",", { trimempty = true })
     local keep = vim.tbl_filter(function(event)
@@ -92,6 +91,14 @@ function state.release(winid, session)
     end, ignored)
     vim.wo[winid].eventignorewin = table.concat(keep, ",")
   end
+  session.events = nil
+end
+
+function state.release(winid, session)
+  if session.cursor_style and vim.o.guicursor == hidden_cursor then
+    vim.o.guicursor = session.cursor_style
+  end
+  state.release_events(winid, session)
   if session.performance then
     resume_highlighting(session.buf)
   end
