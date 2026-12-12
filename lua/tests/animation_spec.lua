@@ -20,6 +20,7 @@ describe("animation lifecycle", function()
     vim.o.termguicolors = true
     local cursor = vim.o.guicursor
     vim.o.eventignore = "CursorMoved"
+    vim.wo.eventignorewin = "CursorMoved"
     vim.bo.syntax = "lua"
     vim.b.neoscroll_performance_mode = true
     neoscroll.scroll(10, { duration = 80 })
@@ -27,11 +28,14 @@ describe("animation lifecycle", function()
     -- Simulate another plugin changing a global option mid-scroll. Cleanup
     -- must preserve both this addition and the original CursorMoved entry.
     vim.opt.eventignore:append("BufEnter")
+    vim.opt_local.eventignorewin:append("BufEnter")
     neoscroll.scroll(-2, { duration = 10, move_cursor = false })
     finish(300)
     assert.equals(cursor, vim.o.guicursor)
     assert.equals("lua", vim.bo.syntax)
     assert.same({ "CursorMoved", "BufEnter" }, vim.opt.eventignore:get())
+    assert.same({ "CursorMoved", "BufEnter" }, vim.opt_local.eventignorewin:get())
+    vim.wo.eventignorewin = ""
     vim.o.eventignore = ""
   end)
 end)

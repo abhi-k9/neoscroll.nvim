@@ -14,7 +14,7 @@ local config = {}
 ---@field duration_multiplier? number Scale all motion durations.
 ---@field performance_mode? boolean Enable temporary suspension of highlighting globally.
 ---@field easing? neoscroll.Easing Default curve for elapsed-time progress.
----@field ignored_events? string[] Temporarily add these events to the global 'eventignore'.
+---@field ignored_events? string[] Temporarily add these events to the target's 'eventignorewin'.
 ---@field pre_hook? fun(info: any) Called when an animation starts.
 ---@field post_hook? fun(info: any) Called after the animation releases its editor state.
 ---@field telescope_scroll_opts? neoscroll.ScrollOpts The previewer supplies the target window.

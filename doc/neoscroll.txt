@@ -189,8 +189,8 @@ performance_mode                                  *neoscroll-performance_mode*
 
 ignored_events                                      *neoscroll-ignored_events*
     List of event names, default { "WinScrolled", "CursorMoved" }. These are
-    added to the global 'eventignore' while an animation runs, so they also
-    affect other windows. Entries already ignored by the user are preserved.
+    added to the target window's 'eventignorewin' while an animation runs.
+    Existing entries and the global 'eventignore' are preserved.
     Set to {} if another plugin needs to receive these events while scrolling.
 
 pre_hook, post_hook                 *neoscroll-pre_hook* *neoscroll-post_hook*
