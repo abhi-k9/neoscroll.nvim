@@ -2,7 +2,14 @@
 -- accepted by the public API for editors with Lua language server support.
 local config = {}
 
----@alias neoscroll.Easing "linear"|"quadratic"|"cubic"|"quartic"|"quintic"|"circular"|"sine"
+---@alias neoscroll.Easing "linear"|"quadratic"|"cubic"|"quartic"|"quintic"|"circular"|"sine"|fun(progress:number):number
+---@class neoscroll.Timing
+---@field duration number Requested milliseconds before scaling.
+---@field distance number Absolute distance in rows, estimated for native destinations.
+---@field winid integer
+---@field height integer
+---@field kind string
+---@alias neoscroll.Duration number|fun(context:neoscroll.Timing):number
 
 ---@class neoscroll.Config
 ---@field mappings? string[] Built-in keys to install on setup. Include "gg" and "G" to enable jumps.
@@ -12,6 +19,7 @@ local config = {}
 ---@field cursor_scrolls_alone? boolean Let the cursor continue after the viewport stops.
 ---@field center_half_page? boolean Center the destination of CTRL-D and CTRL-U.
 ---@field reduced_motion? boolean Complete motions synchronously without intermediate frames.
+---@field duration? fun(context:neoscroll.Timing):number Global duration policy.
 ---@field duration_multiplier? number Scale all motion durations.
 ---@field performance_mode? boolean Enable temporary suspension of highlighting globally.
 ---@field easing? neoscroll.Easing Default curve for elapsed-time progress.
@@ -41,6 +49,7 @@ config.opts = vim.deepcopy(config.default_options)
 ---@param custom_opts neoscroll.Config
 function config.set_options(custom_opts)
   for key, value in pairs(custom_opts) do
+    if key == "easing_function" then key = "easing" end
     config.opts[key] = value
   end
 end

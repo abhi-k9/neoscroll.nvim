@@ -4,14 +4,7 @@ local config = require("neoscroll.config").opts
 local window = require("neoscroll.window")
 local state = require("neoscroll.state")
 local FRAME_MS = 16
-local easing_functions = {
-  quadratic = function(t) return 1 - (1 - t) ^ 2 end,
-  cubic = function(t) return 1 - (1 - t) ^ 3 end,
-  quartic = function(t) return 1 - (1 - t) ^ 4 end,
-  quintic = function(t) return 1 - (1 - t) ^ 5 end,
-  circular = function(t) return math.sqrt(1 - (1 - t) ^ 2) end,
-  sine = function(t) return math.sin(t * math.pi / 2) end,
-}
+local timing = require("neoscroll.timing")
 
 local scroll = {}
 scroll.__index = scroll
@@ -104,7 +97,7 @@ end
 ---@param frame fun(progress: number, immediate?: boolean): boolean
 function scroll:start(frame)
   local ok, err = pcall(function()
-    local duration = (self.opts.duration or 250) * config.duration_multiplier
+    local duration = timing.duration(self, config)
     -- A macro's next command must see the finished motion, even if a long
     -- relative scroll would normally span several frame budgets.
     local immediate = config.reduced_motion or duration <= 0 or vim.fn.reg_executing() ~= ""
@@ -131,16 +124,20 @@ end
 ---@param frame fun(progress: number): boolean Receives eased progress from 0 to 1. Return true if work remains.
 function scroll:animate(duration, easing, frame)
   local start = vim.uv.hrtime()
-  local curve = easing_functions[easing or config.easing_function or config.easing]
+  local curve = easing or config.easing
+  local function advance(t)
+    local progress = timing.progress(curve, t)
+    if self.frame ~= frame or not self:valid() then return false end
+    return frame(progress)
+  end
   local scheduled
   local function render()
     if self.frame ~= frame or not self.session then return end
-    if not self:valid() then self:tear_down(); return end
     local elapsed = (vim.uv.hrtime() - start) / 1e6
-    local t = duration > 0 and math.min(1, elapsed / duration) or 1
+    local t = math.min(1, elapsed / duration)
     -- Linear easing uses t directly. A relative scroll may still have rows
     -- to process at t == 1 if it exhausted its work budget on the last frame.
-    local ok, more = pcall(frame, curve and curve(t) or t)
+    local ok, more = pcall(advance, t)
     if self.frame ~= frame or not self.session then return end
     if not ok or not more then
       self:tear_down()
@@ -152,7 +149,14 @@ function scroll:animate(duration, easing, frame)
     -- libuv timers run outside Neovim's main API context. schedule_wrap
     -- brings the next render back to a context where it can move the view.
     local remaining = duration - (vim.uv.hrtime() - start) / 1e6
-    self.timer:start(math.max(1, math.min(FRAME_MS, math.ceil(remaining))), 0, scheduled)
+    local delay = FRAME_MS
+    if not self.kind and curve == "linear" and self.distance > 1 then
+      -- A two-row scroll has only one frame left. Sleep until the next
+      -- row is due instead of waking every 16 ms to do nothing.
+      local next_row = self.distance - math.abs(self:lines_to_scroll())
+      delay = math.max(delay, math.ceil(duration * next_row / (self.distance - 1) - elapsed))
+    end
+    self.timer:start(math.max(1, math.min(delay, math.ceil(remaining))), 0, scheduled)
   end
   scheduled = vim.schedule_wrap(render)
   self.frame = frame

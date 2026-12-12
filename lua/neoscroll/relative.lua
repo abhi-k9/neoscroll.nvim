@@ -123,6 +123,7 @@ local function move(lines, opts)
   if scroll:lines_to_scroll() == 0 then scroll:tear_down(); return end
   local origin = scroll.relative_line
   local distance = math.abs(scroll:lines_to_scroll())
+  scroll.distance = distance
   -- A pre-hook may change the window geometry before the first frame.
   local initial = not config.pre_hook and data
   local function render_rows(progress, immediate)

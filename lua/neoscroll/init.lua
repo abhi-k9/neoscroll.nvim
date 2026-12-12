@@ -73,7 +73,7 @@ vim.api.nvim_create_autocmd("WinClosed", {
 ---@field info? any Value passed to pre_hook and post_hook.
 
 ---@class neoscroll.ScrollOpts: neoscroll.MotionOpts
----@field duration? number Requested animation time in milliseconds, before duration_multiplier.
+---@field duration? neoscroll.Duration Requested animation time in milliseconds, before duration_multiplier.
 ---@field cursor_only? boolean Use gj/gk and let Neovim keep the cursor visible.
 ---@field move_cursor? boolean Move the cursor with the viewport. Defaults to true.
 
@@ -106,7 +106,7 @@ end
 neoscroll.new_scroll = require("neoscroll.relative").move
 
 ---@class neoscroll.PageOpts: neoscroll.MotionOpts
----@field duration? number Requested time in milliseconds.
+---@field duration? neoscroll.Duration Requested time in milliseconds.
 ---@field count? integer Native page count. Defaults to the mapping count.
 ---@field center? boolean Override center_half_page for CTRL-U and CTRL-D.
 
@@ -173,7 +173,7 @@ function neoscroll.zb(...) align("zb", ...) end
 
 ---@class neoscroll.JumpOpts: neoscroll.MotionOpts
 ---@field count? integer Destination line. The mapped command uses v:count by default.
----@field duration? number Time in milliseconds, independent of jump distance.
+---@field duration? neoscroll.Duration Time in milliseconds, independent of jump distance.
 ---@field half_win_duration? number Legacy fallback for duration.
 
 local function jump(command, opts, easing, info, winid)
