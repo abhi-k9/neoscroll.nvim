@@ -9,6 +9,7 @@ local config = {}
 ---@field winid integer
 ---@field height integer
 ---@field kind string
+---@field repeats integer Consecutive retargets in the same direction.
 ---@alias neoscroll.Duration number|fun(context:neoscroll.Timing):number
 
 ---@class neoscroll.Config
@@ -20,6 +21,7 @@ local config = {}
 ---@field center_half_page? boolean Center the destination of CTRL-D and CTRL-U.
 ---@field reduced_motion? boolean Complete motions synchronously without intermediate frames.
 ---@field duration? fun(context:neoscroll.Timing):number Global duration policy.
+---@field repeat_acceleration? number Speed increase per repeat, capped at twice the speed.
 ---@field duration_multiplier? number Scale all motion durations.
 ---@field performance_mode? boolean Enable temporary suspension of highlighting globally.
 ---@field easing? neoscroll.Easing Default curve for elapsed-time progress.
@@ -35,6 +37,7 @@ config.default_options = {
   cursor_scrolls_alone = true,
   center_half_page = false,
   reduced_motion = false,
+  repeat_acceleration = 0.25,
   duration_multiplier = 1.0,
   performance_mode = false,
   easing = "linear",

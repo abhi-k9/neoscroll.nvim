@@ -34,13 +34,15 @@ function timing.duration(motion, config)
     ms = callback({
       duration = ms,
       distance = motion.distance,
+      repeats = motion.repeats,
       winid = motion.winid,
       height = vim.api.nvim_win_get_height(motion.winid),
       kind = motion.kind or "scroll",
     })
   end
   assert(type(ms) == "number" and ms >= 0 and ms < math.huge, "duration must be finite and nonnegative")
-  local duration = ms * config.duration_multiplier
+  local speed = 1 + math.min(1, motion.repeats * config.repeat_acceleration)
+  local duration = ms * config.duration_multiplier / speed
   assert(duration < math.huge, "duration is too large")
   return duration
 end

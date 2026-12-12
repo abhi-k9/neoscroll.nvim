@@ -50,7 +50,9 @@ local function move(keys, opts, kind)
     local distance = math.max(views[3], math.min(height, math.abs(destination.lnum - origin.lnum)))
     opts.duration = (opts.half_win_duration or 250) * distance / (height / 2)
   end
+  local extend = animation and kind ~= "jump" and kind ~= "align"
   animation = animation or animations.new(winid)
+  animation.repeats = extend and animation.repeats + 1 or 0
   animation.distance = math.max(views[3], math.abs(destination.lnum - origin.lnum),
     math.abs(destination.topline - origin.topline))
   animation.kind = kind

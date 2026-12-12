@@ -5,7 +5,6 @@ local config = require("neoscroll.config").opts
 local logic = require("neoscroll.logic")
 local FRAME_BUDGET_NS = 4 * 1000 * 1000
 local MAX_QUEUED_STEPS = 5
-local REPEAT_STEPS = 2
 local ctrl_y = vim.keycode("<C-y>")
 local ctrl_e = vim.keycode("<C-e>")
 
@@ -96,17 +95,18 @@ local function move(lines, opts)
   scroll.opts = opts
   lines = row_count(lines, winid)
   local remaining = scroll:lines_to_scroll()
-  if remaining * lines < 0 and math.abs(remaining) > math.abs(lines) then
-    -- Reverse input brakes the current scroll over at most one keypress.
-    scroll.target_line = scroll.relative_line - lines
-  elseif math.abs(remaining) > MAX_QUEUED_STEPS * math.abs(lines) or scroll.continuous_scroll then
-    -- Bound the queued distance during key repeat so scrolling winds down
-    -- soon after the user releases the key.
-    scroll.continuous_scroll = true
-    scroll.target_line = scroll.relative_line + REPEAT_STEPS * lines
+  if remaining * lines < 0 then
+    -- Opposite input first cancels queued travel. Only the part of this
+    -- keypress left after braking can actually move in the new direction.
+    scroll.repeats = 0
+    local reversal = math.max(0, math.abs(lines) - math.abs(remaining))
+    scroll.target_line = scroll.relative_line + (lines < 0 and -reversal or reversal)
   else
-    scroll.target_line = scroll.target_line + lines
+    scroll.repeats = remaining == 0 and 0 or scroll.repeats + 1
+    local queued = math.min(math.abs(remaining + lines), MAX_QUEUED_STEPS * math.abs(lines))
+    scroll.target_line = scroll.relative_line + (lines < 0 and -queued or queued)
   end
+  if scroll:lines_to_scroll() == 0 then scroll:tear_down(); return end
   -- Anchor the cursor to a screen row while the view moves. Near a margin,
   -- use the row Neovim allows under 'scrolloff'.
   local data = window.get_data(winid)
@@ -120,7 +120,6 @@ local function move(lines, opts)
   else
     scroll.initial_cursor_win_line = data.cursor_win_line
   end
-  if scroll:lines_to_scroll() == 0 then scroll:tear_down(); return end
   local origin = scroll.relative_line
   local distance = math.abs(scroll:lines_to_scroll())
   scroll.distance = distance

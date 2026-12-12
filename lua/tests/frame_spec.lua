@@ -17,6 +17,20 @@ describe("elapsed-time scrolling", function()
     assert.equals(1050, vim.fn.line("."))
   end)
 
+  it("bounds queued travel and brakes a long run on reversal", function()
+    for _ = 1, 12 do neoscroll.scroll(20, { duration = 400 }) end
+    local motion = require("neoscroll.scroll").get(api.nvim_get_current_win())
+    assert.is_true(motion:lines_to_scroll() <= 100)
+    local timing = require("neoscroll.timing")
+    assert.equals(200, timing.duration(motion, require("neoscroll.config").opts))
+    local at = vim.fn.line(".")
+    neoscroll.scroll(-20, { duration = 50 })
+    assert.is_false(neoscroll.is_scrolling())
+    assert.equals(at, vim.fn.line("."))
+    neoscroll.scroll(-20, { duration = 0 })
+    assert.equals(at - 20, vim.fn.line("."))
+  end)
+
   it("coalesces consecutive inputs at the requested destination", function()
     for _ = 1, 3 do neoscroll.scroll(20, { duration = 80, easing = "sine" }) end
     finish(400)
