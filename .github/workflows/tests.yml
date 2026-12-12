@@ -6,12 +6,31 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install pinned Lua tooling
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/JohnnyMorganz/StyLua/releases/download/v2.6.0/stylua-linux-x86_64.zip -o stylua.zip
+          curl -fsSL --retry 3 https://github.com/Kampfkarren/selene/releases/download/0.33.0/selene-0.33.0-linux.zip -o selene.zip
+          echo "a485f72bbfa22e4642e77a84b5edc2611a5cab7477b34e2e709dd8f78e919895  stylua.zip" | sha256sum --check
+          echo "713a9c35758e51ca008a00f6fdc2bdfe36504a04212f06e63013fa5a6fe41168  selene.zip" | sha256sum --check
+          unzip -q stylua.zip
+          unzip -q selene.zip
+          chmod +x stylua selene
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - run: stylua --check lua scripts
+      - run: selene lua scripts
+
   test:
+    continue-on-error: ${{ matrix.neovim == 'nightly' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        neovim: [v0.12.0, v0.13.0, stable]
+        neovim: [v0.12.0, v0.13.0, stable, nightly]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # Keep the test harness beside the plugin source at a revision that
