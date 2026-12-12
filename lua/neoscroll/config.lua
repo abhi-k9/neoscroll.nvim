@@ -11,6 +11,7 @@ local config = {}
 ---@field respect_scrolloff? boolean Stop cursor movement at the scrolloff margin near buffer boundaries.
 ---@field cursor_scrolls_alone? boolean Let the cursor continue after the viewport stops.
 ---@field center_half_page? boolean Center the destination of CTRL-D and CTRL-U.
+---@field reduced_motion? boolean Complete motions synchronously without intermediate frames.
 ---@field duration_multiplier? number Scale all motion durations.
 ---@field performance_mode? boolean Enable temporary suspension of highlighting globally.
 ---@field easing? neoscroll.Easing Default curve for elapsed-time progress.
@@ -25,6 +26,7 @@ config.default_options = {
   respect_scrolloff = false,
   cursor_scrolls_alone = true,
   center_half_page = false,
+  reduced_motion = false,
   duration_multiplier = 1.0,
   performance_mode = false,
   easing = "linear",

@@ -45,14 +45,13 @@ function scroll:lines_to_scroll()
   return self.target_line - self.relative_line
 end
 
-function scroll:set_up()
+function scroll:set_up(immediate)
   local session = { buf = vim.api.nvim_win_get_buf(self.winid), info = self.opts.info }
   -- Register this motion before the hook so closing the window from inside
   -- the hook can find the session and tear it down.
   self.session = session
   active[self.winid] = self
-  self.timer = vim.uv.new_timer()
-  if self.kind == "jump" then
+  if not immediate and self.kind == "jump" then
     -- CTRL-O can return to the origin before the first frame has moved.
     -- Cursor coordinates alone cannot distinguish that from inactivity.
     local back = vim.keycode("<C-o>")
@@ -71,7 +70,7 @@ function scroll:set_up()
   if self.session ~= session then return end
   if not self:valid() then self:tear_down(); return end
 
-  state.acquire(self.winid, session, self.opts.move_cursor)
+  if not immediate then state.acquire(self.winid, session, self.opts.move_cursor) end
 end
 
 function scroll:tear_down()
@@ -82,8 +81,10 @@ function scroll:tear_down()
   self.session = nil
   active[self.winid] = nil
   if session.listener then vim.on_key(nil, session.listener) end
-  self.timer:stop()
-  self.timer:close()
+  if self.timer then
+    self.timer:stop()
+    self.timer:close()
+  end
   state.release(self.winid, session)
   if session.post_hook then
     -- A closed preview or a buffer switch can invalidate the original
@@ -100,12 +101,20 @@ function scroll:tear_down()
 end
 
 ---Start or retarget a motion. A pre-hook can close the window during setup.
----@param frame fun(progress: number): boolean
+---@param frame fun(progress: number, immediate?: boolean): boolean
 function scroll:start(frame)
   local ok, err = pcall(function()
-    if not self.session then self:set_up() end
-    if self.session then
-      local duration = (self.opts.duration or 250) * config.duration_multiplier
+    local duration = (self.opts.duration or 250) * config.duration_multiplier
+    -- A macro's next command must see the finished motion, even if a long
+    -- relative scroll would normally span several frame budgets.
+    local immediate = config.reduced_motion or duration <= 0 or vim.fn.reg_executing() ~= ""
+    if not self.session then self:set_up(immediate) end
+    if not self.session then return end
+    if immediate then
+      if self:valid() then frame(1, true) end
+      self:tear_down()
+    else
+      self.timer = self.timer or vim.uv.new_timer()
       self:animate(duration, self.opts.easing, frame)
     end
   end)

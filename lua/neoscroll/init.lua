@@ -125,7 +125,7 @@ local function page(opts, direction, half)
     end)
   end
   -- Native counted half pages also update the window's 'scroll' option.
-  local count = opts.count or vim.v.count
+  local count = opts.count or 0
   if count > 0 or (half and (center or wrapped_page)) then
     local key = direction > 0 and "<C-f>" or "<C-b>"
     if half then key = direction > 0 and "<C-d>" or "<C-u>" end
@@ -158,7 +158,7 @@ local function align(command, opts, easing, info, winid)
   end
   -- Alignment is an absolute destination. Adding relative distances would
   -- overshoot under key repeat and can run for seconds with scrolloff=999.
-  local count = opts.count or vim.v.count
+  local count = opts.count or 0
   local keys = (count > 0 and tostring(count) or "") .. command
   local motion = vim.tbl_extend("force", opts, { move_cursor = count > 0 })
   require("neoscroll.view").move(keys, motion, "align")
@@ -180,7 +180,7 @@ local function jump(command, opts, easing, info, winid)
   if type(opts) ~= "table" then
     opts = { duration = opts, easing = easing, info = info, winid = winid }
   end
-  local count = opts.count or vim.v.count
+  local count = opts.count or 0
   -- An absent count must stay absent. In particular, G means the last line
   -- and 1G means the first.
   local keys = (count > 0 and tostring(count) or "") .. command
@@ -212,17 +212,17 @@ local function viewport(key, distance)
 end
 
 local function_mappings = {
-  ["<C-u>"] = neoscroll.ctrl_u,
-  ["<C-d>"] = neoscroll.ctrl_d,
-  ["<C-b>"] = function() neoscroll.ctrl_b({ duration = 450 }) end,
-  ["<C-f>"] = function() neoscroll.ctrl_f({ duration = 450 }) end,
+  ["<C-u>"] = function() neoscroll.ctrl_u({ count = vim.v.count }) end,
+  ["<C-d>"] = function() neoscroll.ctrl_d({ count = vim.v.count }) end,
+  ["<C-b>"] = function() neoscroll.ctrl_b({ duration = 450, count = vim.v.count }) end,
+  ["<C-f>"] = function() neoscroll.ctrl_f({ duration = 450, count = vim.v.count }) end,
   ["<C-y>"] = function() viewport("<C-y>", -0.1) end,
   ["<C-e>"] = function() viewport("<C-e>", 0.1) end,
-  zt = function() neoscroll.zt({}) end,
-  zz = function() neoscroll.zz({}) end,
-  zb = function() neoscroll.zb({}) end,
-  G = neoscroll.G,
-  gg = neoscroll.gg,
+  zt = function() neoscroll.zt({ count = vim.v.count }) end,
+  zz = function() neoscroll.zz({ count = vim.v.count }) end,
+  zb = function() neoscroll.zb({ count = vim.v.count }) end,
+  G = function() neoscroll.G({ count = vim.v.count }) end,
+  gg = function() neoscroll.gg({ count = vim.v.count }) end,
 }
 
 ---Reject unknown built-in keys before installing any mappings.

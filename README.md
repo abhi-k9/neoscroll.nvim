@@ -138,10 +138,13 @@ Set `telescope_scroll_opts = { duration = 150, easing = "sine" }` in Neoscroll
 setup to customize preview scrolling. The helper targets the preview window
 while keyboard focus stays in the picker.
 
-## Known issues
+## Interruptions and accessibility
 
-Macro playback can execute the next command while a mapped page scroll is
-still running. This can change where the next command lands. [Upstream issue #9](https://github.com/karb94/neoscroll.nvim/issues/9)
+Use `reduced_motion = true` to finish motions synchronously. A per-call
+`duration = 0` and macro playback also finish before the next command.
+Entering Insert, Replace or Select mode cancels a running motion. Select
+mode keeps its native keys. Use `require("neoscroll").stop()` to cancel
+explicitly or `is_scrolling(winid)` to check another window.
 
 ## Development
 

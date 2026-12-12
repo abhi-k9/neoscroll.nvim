@@ -71,6 +71,7 @@ local default_scroll_opts = {
 ---@param lines number
 ---@param opts neoscroll.ScrollOpts
 local function move(lines, opts)
+  assert(type(lines) == "number" and math.abs(lines) < math.huge, "lines must be a finite number")
   if lines == 0 then
     return
   end
@@ -124,7 +125,7 @@ local function move(lines, opts)
   local distance = math.abs(scroll:lines_to_scroll())
   -- A pre-hook may change the window geometry before the first frame.
   local initial = not config.pre_hook and data
-  local function render_rows(progress)
+  local function render_rows(progress, immediate)
     -- Move the first row immediately. Later frames catch up to elapsed time,
     -- yielding after 4 ms of row operations so input can run between batches.
     local due = math.min(distance, 1 + math.floor((distance - 1) * progress))
@@ -139,7 +140,7 @@ local function move(lines, opts)
       if not (move_window or move_cursor) or not step(scroll, left, move_window, move_cursor) then
         return false
       end
-      if not scroll.session or vim.uv.hrtime() >= deadline then break end
+      if not scroll.session or (not immediate and vim.uv.hrtime() >= deadline) then break end
     end
     return scroll:lines_to_scroll() ~= 0
   end
@@ -150,8 +151,8 @@ local function move(lines, opts)
   end
   -- Enter a background window once per frame. All the native steps and
   -- geometry queries in that batch run in the same window context.
-  scroll:start(function(progress)
-    return window.call(winid, function() return render_rows(progress) end)
+  scroll:start(function(progress, immediate)
+    return window.call(winid, function() return render_rows(progress, immediate) end)
   end)
 end
 
