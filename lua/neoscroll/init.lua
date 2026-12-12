@@ -125,6 +125,7 @@ local function page(opts, direction, half)
     end)
   end
   -- Native counted half pages also update the window's 'scroll' option.
+  require("neoscroll.config").validate_motion(opts)
   local count = opts.count or 0
   if count > 0 or (half and (center or wrapped_page)) then
     local key = direction > 0 and "<C-f>" or "<C-b>"
@@ -158,6 +159,7 @@ local function align(command, opts, easing, info, winid)
   end
   -- Alignment is an absolute destination. Adding relative distances would
   -- overshoot under key repeat and can run for seconds with scrolloff=999.
+  require("neoscroll.config").validate_motion(opts)
   local count = opts.count or 0
   local keys = (count > 0 and tostring(count) or "") .. command
   local motion = vim.tbl_extend("force", opts, { move_cursor = count > 0 })
@@ -180,6 +182,7 @@ local function jump(command, opts, easing, info, winid)
   if type(opts) ~= "table" then
     opts = { duration = opts, easing = easing, info = info, winid = winid }
   end
+  require("neoscroll.config").validate_motion(opts)
   local count = opts.count or 0
   -- An absent count must stay absent. In particular, G means the last line
   -- and 1G means the first.
@@ -208,9 +211,6 @@ end
 function neoscroll.setup(custom_opts)
   custom_opts = custom_opts or {}
   local mappings = require("neoscroll.mappings")
-  if custom_opts.mappings ~= nil then
-    mappings.validate(custom_opts.mappings)
-  end
   require("neoscroll.config").set_options(custom_opts)
   mappings.install(config.mappings)
   require("neoscroll.commands").install()

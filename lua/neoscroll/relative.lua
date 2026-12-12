@@ -75,7 +75,7 @@ local function move(lines, opts)
     return
   end
   opts = vim.tbl_extend("force", default_scroll_opts, opts or {})
-  assert(not opts.cursor_only or opts.move_cursor, "cursor_only requires move_cursor")
+  require("neoscroll.config").validate_motion(opts)
   -- In the Neovim API, 0 means the window that is current at the time of the
   -- call. Keep its actual ID so later frames still address the same split.
   local winid = opts.winid == 0 and vim.api.nvim_get_current_win() or opts.winid
