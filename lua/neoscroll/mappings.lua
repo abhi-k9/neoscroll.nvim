@@ -1,5 +1,6 @@
 local neoscroll = require("neoscroll")
 local mappings = {}
+local config = require("neoscroll.config")
 
 local function viewport(key, distance)
   if vim.v.count == 0 then
@@ -22,6 +23,21 @@ local function_mappings = {
   G = function() neoscroll.G({ count = vim.v.count }) end,
   gg = function() neoscroll.gg({ count = vim.v.count }) end,
 }
+
+-- Resolve exclusions at keypress time. Buffer-local mappings always win,
+-- and the native fallback must bypass this plugin's global mapping.
+local function with_fallback(key, motion)
+  return function()
+    if config.excluded(0) then
+      neoscroll.stop()
+      local prefix = vim.v.count > 0 and tostring(vim.v.count) or ""
+      vim.cmd.normal({ bang = true, args = { prefix .. vim.keycode(key) } })
+    else
+      motion()
+    end
+  end
+end
+for key, motion in pairs(function_mappings) do function_mappings[key] = with_fallback(key, motion) end
 
 local descriptions = {
   ["<C-u>"] = "Scroll half a page up", ["<C-d>"] = "Scroll half a page down",

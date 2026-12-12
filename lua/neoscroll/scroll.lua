@@ -101,6 +101,7 @@ function scroll:start(frame)
     -- A macro's next command must see the finished motion, even if a long
     -- relative scroll would normally span several frame budgets.
     local immediate = config.reduced_motion or duration <= 0 or vim.fn.reg_executing() ~= ""
+      or require("neoscroll.config").excluded(vim.api.nvim_win_get_buf(self.winid))
     if not self.session then self:set_up(immediate) end
     if not self.session then return end
     if immediate then

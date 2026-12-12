@@ -20,6 +20,8 @@ local timing = require("neoscroll.timing")
 ---@field respect_scrolloff? boolean Stop cursor movement at the scrolloff margin near buffer boundaries.
 ---@field cursor_scrolls_alone? boolean Let the cursor continue after the viewport stops.
 ---@field center_half_page? boolean Center the destination of CTRL-D and CTRL-U.
+---@field excluded_filetypes? string[] Use native mappings for these filetypes.
+---@field excluded_buftypes? string[] Use native mappings for these buffer types.
 ---@field reduced_motion? boolean Complete motions synchronously without intermediate frames.
 ---@field duration? false|fun(context:neoscroll.Timing):number Global duration policy.
 ---@field repeat_acceleration? number Speed increase per repeat, capped at twice the speed.
@@ -38,6 +40,8 @@ config.default_options = {
   cursor_scrolls_alone = true,
   center_half_page = false,
   reduced_motion = false,
+  excluded_filetypes = {},
+  excluded_buftypes = {},
   repeat_acceleration = 0.25,
   duration_multiplier = 1.0,
   performance_mode = false,
@@ -95,6 +99,8 @@ function config.validate(opts)
       require("neoscroll.mappings").validate(value)
     elseif key == "ignored_events" then
       validate_events(value)
+    elseif key == "excluded_filetypes" or key == "excluded_buftypes" then
+      string_list(value, key)
     elseif key == "telescope_scroll_opts" then
       vim.validate(key, value, "table")
       config.validate_motion(value)
@@ -129,6 +135,12 @@ function config.set_options(custom_opts)
   for key, value in pairs(update) do
     config.opts[key] = type(value) == "table" and vim.deepcopy(value) or value
   end
+end
+
+function config.excluded(buf)
+  return vim.b[buf].neoscroll_disabled == true
+    or vim.tbl_contains(config.opts.excluded_filetypes, vim.bo[buf].filetype)
+    or vim.tbl_contains(config.opts.excluded_buftypes, vim.bo[buf].buftype)
 end
 
 ---Register the legacy {function, arguments} mapping format.
