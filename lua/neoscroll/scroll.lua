@@ -3,9 +3,7 @@
 local config = require("neoscroll.config").opts
 local window = require("neoscroll.window")
 local state = require("neoscroll.state")
-local ctrl_y = vim.keycode("<C-y>")
-local ctrl_e = vim.keycode("<C-e>")
-
+local FRAME_MS = 16
 local easing_functions = {
   quadratic = function(t) return 1 - (1 - t) ^ 2 end,
   cubic = function(t) return 1 - (1 - t) ^ 3 end,
@@ -125,6 +123,7 @@ end
 function scroll:animate(duration, easing, frame)
   local start = vim.uv.hrtime()
   local curve = easing_functions[easing or config.easing_function or config.easing]
+  local scheduled
   local function render()
     if self.frame ~= frame or not self.session then return end
     if not self:valid() then self:tear_down(); return end
@@ -144,52 +143,11 @@ function scroll:animate(duration, easing, frame)
     -- libuv timers run outside Neovim's main API context. schedule_wrap
     -- brings the next render back to a context where it can move the view.
     local remaining = duration - (vim.uv.hrtime() - start) / 1e6
-    self.timer:start(math.max(1, math.min(16, math.ceil(remaining))), 0, vim.schedule_wrap(render))
+    self.timer:start(math.max(1, math.min(FRAME_MS, math.ceil(remaining))), 0, scheduled)
   end
+  scheduled = vim.schedule_wrap(render)
   self.frame = frame
   render()
-end
-
----Apply one native scroll step and credit the displayed rows it traversed.
----@param lines_to_scroll integer
----@param scroll_window boolean
----@param scroll_cursor boolean
----@return boolean advanced False at a blocked motion or when the view and cursor both stayed put.
-function scroll:scroll_one_line(lines_to_scroll, scroll_window, scroll_cursor)
-  local direction = lines_to_scroll > 0 and 1 or -1
-  local function move()
-    local before = vim.fn.winsaveview()
-    local row = vim.fn.winline()
-    local function normal(keys)
-      vim.cmd.normal({ bang = true, args = { keys } })
-    end
-    -- Scrolling the view can already displace the cursor. Measure its new
-    -- row before using gj/gk to bring it back to the anchor.
-    if scroll_window then normal(direction > 0 and ctrl_e or ctrl_y) end
-    if scroll_cursor then
-      local rows = 1
-      if scroll_window then
-        rows = direction * (self.initial_cursor_win_line - vim.fn.winline())
-      end
-      if rows > 0 then
-        normal(tostring(rows) .. (direction > 0 and "gj" or "gk"))
-      end
-    end
-    local after = vim.fn.winsaveview()
-    local cursor_moved = before.lnum ~= after.lnum or before.col ~= after.col or before.coladd ~= after.coladd
-    local view_moved = before.topline ~= after.topline or before.skipcol ~= after.skipcol
-      or before.topfill ~= after.topfill
-    if not cursor_moved and not view_moved then return 0 end
-    -- A stationary cursor is a screen-row reference when a wrapped line or
-    -- virtual text moves through the viewport in a single native scroll.
-    if not cursor_moved then return math.max(1, math.abs(vim.fn.winline() - row)) end
-    return 1
-  end
-  -- Let the frame's protected call report errors after releasing resources.
-  local rows = window.call(self.winid, move)
-  if rows == 0 then return false end
-  self.relative_line = self.relative_line + direction * math.min(rows, math.abs(lines_to_scroll))
-  return true
 end
 
 return scroll

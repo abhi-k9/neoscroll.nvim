@@ -6,7 +6,6 @@ end
 
 local config = require("neoscroll.config").opts
 local window = require("neoscroll.window")
-local logic = require("neoscroll.logic")
 local animations = require("neoscroll.scroll")
 
 -- Colorscheme changes can clear the transparent highlight used by guicursor.
@@ -68,15 +67,6 @@ vim.api.nvim_create_autocmd("WinClosed", {
   callback = function(event) neoscroll.stop(tonumber(event.match)) end,
 })
 
--- Round fractional window distances symmetrically. Even a tiny nonzero
--- fraction should move one row in a short split.
-local function row_count(distance, winid)
-  if distance == math.floor(distance) then return distance end
-  local height = vim.api.nvim_win_get_height(winid)
-  local rows = math.max(1, math.floor(math.abs(distance) * height + 0.5))
-  return distance < 0 and -rows or rows
-end
-
 ---@class neoscroll.MotionOpts
 ---@field winid? integer Target window ID. Zero or omission selects the current window.
 ---@field easing? neoscroll.Easing Overrides the configured curve for this motion.
@@ -112,91 +102,7 @@ function neoscroll.scroll(lines, move_cursor, duration, easing, info, winid)
   })
 end
 
----@type neoscroll.ScrollOpts
-local default_scroll_opts = {
-  move_cursor = true,
-  winid = 0,
-}
-
----Start a relative scroll or retarget the active one in the same window.
----@param lines number
----@param opts neoscroll.ScrollOpts
-function neoscroll.new_scroll(lines, opts)
-  if lines == 0 then
-    return
-  end
-  opts = vim.tbl_deep_extend("force", default_scroll_opts, opts or {})
-  -- In the Neovim API, 0 means the window that is current at the time of the
-  -- call. Keep its actual ID so later frames still address the same split.
-  local winid = opts.winid == 0 and vim.api.nvim_get_current_win() or opts.winid
-  if not window.can_move(winid) then return end
-  opts.winid = winid
-  local scroll = animations.get(winid)
-  -- Relative input can extend an existing row target. A saved-view motion
-  -- (kind is set) or a change to move_cursor needs a fresh session.
-  if scroll and (not scroll:valid() or scroll.kind or scroll.opts.move_cursor ~= opts.move_cursor) then
-    local buf = vim.api.nvim_win_get_buf(winid)
-    scroll:tear_down()
-    -- A post-hook may already have started a newer motion.
-    if animations.get(winid) or not window.can_move(winid) or vim.api.nvim_win_get_buf(winid) ~= buf then return end
-    scroll = nil
-  end
-  scroll = scroll or animations.new(winid)
-  scroll.opts = opts
-  lines = row_count(lines, winid)
-  local remaining = scroll:lines_to_scroll()
-  if remaining * lines < 0 and math.abs(remaining) > math.abs(lines) then
-    -- Reverse input brakes the current scroll over at most one keypress.
-    scroll.target_line = scroll.relative_line - lines
-  elseif math.abs(remaining) > 5 * math.abs(lines) or scroll.continuous_scroll then
-    -- Bound the queued distance during key repeat so scrolling winds down
-    -- soon after the user releases the key.
-    scroll.continuous_scroll = true
-    scroll.target_line = scroll.relative_line + 2 * lines
-  else
-    scroll.target_line = scroll.target_line + lines
-  end
-  -- Anchor the cursor to a screen row while the view moves. Near a margin,
-  -- use the row Neovim allows under 'scrolloff'.
-  local data = window.get_data(winid)
-  local half_window = math.floor(data.window_height / 2)
-  if data.scrolloff >= half_window then
-    scroll.initial_cursor_win_line = half_window
-  elseif data.win_lines_above_cursor <= data.scrolloff then
-    scroll.initial_cursor_win_line = data.scrolloff + 1
-  elseif data.win_lines_below_cursor <= data.scrolloff then
-    scroll.initial_cursor_win_line = data.window_height - data.scrolloff
-  else
-    scroll.initial_cursor_win_line = data.cursor_win_line
-  end
-  if scroll:lines_to_scroll() == 0 then scroll:tear_down(); return end
-  local origin = scroll.relative_line
-  local distance = math.abs(scroll:lines_to_scroll())
-  local function frame(progress)
-    -- Move the first row immediately. Later frames catch up to elapsed time,
-    -- yielding after 4 ms of row operations so input can run between batches.
-    local due = math.min(distance, 1 + math.floor((distance - 1) * progress))
-    local deadline = vim.uv.hrtime() + 4000000
-    while math.abs(scroll.relative_line - origin) < due do
-      local left = scroll:lines_to_scroll()
-      -- Even within one frame, a single step can expose EOF or put the
-      -- cursor inside 'scrolloff'. Recheck before issuing the next motion.
-      local geometry = window.get_data(winid)
-      local move_window, move_cursor = logic.who_scrolls(geometry, opts.move_cursor, left)
-      if not (move_window or move_cursor) or not scroll:scroll_one_line(left, move_window, move_cursor) then
-        return false
-      end
-      if not scroll.session or vim.uv.hrtime() >= deadline then break end
-    end
-    return scroll:lines_to_scroll() ~= 0
-  end
-  -- Skip hooks and timers for a new motion that cannot take its first step.
-  if not scroll.session then
-    local move_window, move_cursor = logic.who_scrolls(data, opts.move_cursor, lines)
-    if not (move_window or move_cursor) then return end
-  end
-  scroll:start(frame)
-end
+neoscroll.new_scroll = require("neoscroll.relative").move
 
 ---@class neoscroll.PageOpts: neoscroll.MotionOpts
 ---@field duration? number Requested time in milliseconds.

@@ -22,28 +22,6 @@ function window.can_move(winid)
   return mode == "n" or mode == "v" or mode == "V" or mode == vim.keycode("<C-v>")
 end
 
----Count buffer lines below this one, treating each closed fold as one line.
----Used as a fallback when the last character has no visible screen position.
----@param line integer One-based buffer line in the current window.
----@return integer
-function window.get_lines_below(line)
-  local last_line = vim.fn.line("$")
-  local lines_below = 0
-  local last_folded_line = vim.fn.foldclosedend(line)
-  if last_folded_line ~= -1 then
-    line = last_folded_line
-  end
-  while line < last_line do
-    lines_below = lines_below + 1
-    line = line + 1
-    last_folded_line = vim.fn.foldclosedend(line)
-    if last_folded_line ~= -1 then
-      line = last_folded_line
-    end
-  end
-  return lines_below
-end
-
 -- w0 and w$ are buffer line numbers. winline() and screenpos() give display
 -- rows, which can differ in the presence of folds, wrapped or virtual lines.
 ---@return neoscroll.WindowData
@@ -68,12 +46,17 @@ local function get_data()
       local cursor_row = vim.fn.screenpos(0, vim.fn.line("."), vim.fn.col(".")).row
       t.lines_below_cursor = math.max(0, last_row - cursor_row)
     else
-      t.lines_below_cursor = window.get_lines_below(vim.fn.line("."))
-      if vim.wo.wrap and vim.fn.foldclosed(last_line) == -1 then
-        -- w$ can already name the last line while its wrapped tail is still
-        -- below the screen. Allow the next step to reveal that tail.
-        t.last_line_visible = false
-      end
+      -- The last character can be inside a fold or a partially clipped
+      -- wrapped line. Count screen rows from the cursor's wrapped segment,
+      -- excluding filler above it and virtual rows below the last line.
+      local height = vim.api.nvim_win_text_height(0, {
+        start_row = vim.fn.line(".") - 1,
+        start_vcol = vim.fn.virtcol(".") - 1,
+        end_row = last_line - 1,
+        max_height = t.window_height + 1,
+      })
+      t.lines_below_cursor = math.max(0, height.all - 1)
+      t.last_line_visible = t.lines_below_cursor <= t.win_lines_below_cursor
     end
     t.win_bottom_line_eof = t.lines_below_cursor == t.win_lines_below_cursor
   else
