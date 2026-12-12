@@ -31,7 +31,15 @@ local function stop_window(winid)
   local animation = animations.get(winid)
   if animation then animation:tear_down() end
 end
-vim.api.nvim_create_autocmd("WinLeave", {
+-- Cancel before the next key can edit text. The frame guard also covers
+-- suppressed events and calls made from custom mappings.
+vim.api.nvim_create_autocmd("ModeChanged", {
+  group = teardown_group,
+  callback = function()
+    if not window.can_move(0) then stop_window(vim.api.nvim_get_current_win()) end
+  end,
+})
+vim.api.nvim_create_autocmd({ "WinLeave", "InsertEnter", "BufWinLeave" }, {
   group = teardown_group,
   callback = function() stop_window(vim.api.nvim_get_current_win()) end,
 })
@@ -103,7 +111,7 @@ function neoscroll.new_scroll(lines, opts)
   -- In the Neovim API, 0 means the window that is current at the time of the
   -- call. Keep its actual ID so later frames still address the same split.
   local winid = opts.winid == 0 and vim.api.nvim_get_current_win() or opts.winid
-  if not vim.api.nvim_win_is_valid(winid) then return end
+  if not window.can_move(winid) then return end
   opts.winid = winid
   local scroll = animations.get(winid)
   -- Relative input can extend an existing row target. A saved-view motion
@@ -178,7 +186,7 @@ end
 local function page(opts, direction, half)
   opts = vim.tbl_extend("force", opts or {}, { move_cursor = true })
   local winid = opts.winid or 0
-  if not vim.api.nvim_win_is_valid(winid) then return end
+  if not window.can_move(winid) then return end
   local center = opts.center
   if center == nil then center = config.center_half_page end
   -- Inside a screenful of one wrapped line, native half pages account for the
@@ -218,7 +226,7 @@ local function align(command, opts, easing, info, winid)
     opts = { half_win_duration = opts, easing = easing, info = info, winid = winid }
   end
   winid = opts.winid or 0
-  if not vim.api.nvim_win_is_valid(winid) then return end
+  if not window.can_move(winid) then return end
   local data = window.get_data(winid)
   -- The gap between the cursor's current and desired screen rows is how
   -- far to move the viewport. Longer gaps get proportionally more time.
@@ -304,7 +312,7 @@ function neoscroll.setup(custom_opts)
     validate_mappings(custom_opts.mappings)
   end
   require("neoscroll.config").set_options(custom_opts)
-  local modes = { "n", "v" }
+  local modes = { "n", "x" }
   for _, key in ipairs(config.mappings) do
     vim.keymap.set(modes, key, function_mappings[key])
   end

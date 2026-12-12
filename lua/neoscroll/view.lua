@@ -15,7 +15,7 @@ end
 local function move(keys, opts, kind)
   local winid = opts.winid
   if not winid or winid == 0 then winid = vim.api.nvim_get_current_win() end
-  if not vim.api.nvim_win_is_valid(winid) then return end
+  if not window.can_move(winid) then return end
   local animation = animations.get(winid)
   if animation and (not animation:valid() or animation.kind ~= kind) then
     animation:tear_down()

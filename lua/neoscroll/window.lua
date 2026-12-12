@@ -13,6 +13,15 @@
 
 local window = {}
 
+-- In Select mode a printable Normal command such as "1gj" replaces text.
+-- A preview in another split may still scroll while the user types here.
+function window.can_move(winid)
+  if not vim.api.nvim_win_is_valid(winid) then return false end
+  if winid ~= 0 and winid ~= vim.api.nvim_get_current_win() then return true end
+  local mode = vim.fn.mode(1)
+  return mode == "n" or mode == "v" or mode == "V" or mode == vim.keycode("<C-v>")
+end
+
 ---Count buffer lines below this one, treating each closed fold as one line.
 ---Used as a fallback when the last character has no visible screen position.
 ---@param line integer One-based buffer line in the current window.

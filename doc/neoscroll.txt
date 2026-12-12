@@ -27,7 +27,7 @@ mapping is active, use `:verbose nmap <C-d>`.
 ==============================================================================
 Mappings                                          *neoscroll-default-mappings*
 
-setup() installs these mappings in Normal, Visual and Select modes. Durations
+setup() installs these mappings in Normal and Visual modes. Durations
 are in milliseconds before applying |neoscroll-duration_multiplier|.
 
     Keys             Motion in the target window                    Timing ~

@@ -17,10 +17,11 @@ describe("scroll mappings", function()
     vim.notify = notify
   end)
 
-  it("installs half pages in Normal, Visual and Select modes", function()
-    for _, mode in ipairs({ "n", "x", "s" }) do
+  it("installs half pages only in Normal and Visual modes", function()
+    for _, mode in ipairs({ "n", "x" }) do
       assert.is_not_nil(vim.fn.maparg("<C-d>", mode, false, true).callback)
     end
+    assert.equals("", vim.fn.maparg("<C-d>", "s"))
     api.nvim_feedkeys(vim.keycode("<C-d>"), "mx", false)
     finish()
     assert.equals(50 + vim.wo.scroll, vim.fn.line("."))

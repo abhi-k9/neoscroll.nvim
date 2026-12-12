@@ -33,7 +33,7 @@ in your current setup, run `:verbose nmap <C-d>`.
 
 ## Default mappings
 
-These keys are installed in Normal, Visual, and Select modes. Times are in
+These keys are installed in Normal and Visual modes. Times are in
 milliseconds, before applying `duration_multiplier`.
 
 | Keys | Motion | Default timing |
@@ -87,7 +87,7 @@ a row count, so `1` means one row and `0.25` means a quarter-window.
 local neoscroll = require("neoscroll")
 neoscroll.setup({ mappings = {} })
 
-vim.keymap.set({ "n", "v" }, "<C-d>", function()
+vim.keymap.set({ "n", "x" }, "<C-d>", function()
   neoscroll.ctrl_d({ center = true, duration = 180, easing = "sine" })
 end, { desc = "Scroll down and center" })
 

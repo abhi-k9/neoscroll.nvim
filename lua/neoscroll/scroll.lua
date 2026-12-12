@@ -32,8 +32,14 @@ end
 
 ---Check that the active session still owns the window and buffer it started in.
 function scroll:valid()
-  return vim.api.nvim_win_is_valid(self.winid)
-    and vim.api.nvim_win_get_buf(self.winid) == self.session.buf
+  local session = self.session
+  if not session or not window.can_move(self.winid)
+      or vim.api.nvim_win_get_buf(self.winid) ~= session.buf then return false end
+  -- Compare with the last rendered position even while CursorMoved is muted.
+  if not session.cursor then return true end
+  local pos = vim.api.nvim_win_get_cursor(self.winid)
+  return not session.interrupted and pos[1] == session.cursor[1] and pos[2] == session.cursor[2]
+    and vim.api.nvim_buf_get_changedtick(session.buf) == session.tick
 end
 
 function scroll:lines_to_scroll()
@@ -83,6 +89,16 @@ function scroll:set_up()
   self.session = session
   active[self.winid] = self
   self.timer = vim.uv.new_timer()
+  if self.kind == "jump" then
+    -- CTRL-O can return to the origin before the first frame has moved.
+    -- Cursor coordinates alone cannot distinguish that from inactivity.
+    local back = vim.keycode("<C-o>")
+    session.listener = vim.on_key(function(key)
+      if key == back and vim.api.nvim_get_current_win() == self.winid then
+        session.interrupted = true
+      end
+    end)
+  end
   if config.pre_hook then
     window.call(self.winid, function() config.pre_hook(session.info) end)
   end
@@ -127,6 +143,7 @@ function scroll:tear_down()
   -- motion in this same window.
   self.session = nil
   active[self.winid] = nil
+  if session.listener then vim.on_key(nil, session.listener) end
   self.timer:stop()
   self.timer:close()
   if session.hidden then
@@ -193,6 +210,8 @@ function scroll:animate(duration, easing, frame)
       if not ok then error(more) end
       return
     end
+    self.session.cursor = vim.api.nvim_win_get_cursor(self.winid)
+    self.session.tick = vim.api.nvim_buf_get_changedtick(self.session.buf)
     -- libuv timers run outside Neovim's main API context. schedule_wrap
     -- brings the next render back to a context where it can move the view.
     local remaining = duration - (vim.uv.hrtime() - start) / 1e6
