@@ -99,11 +99,13 @@ function scroll:set_up()
       end
     end)
   end
+  -- Capture the matching cleanup before calling user code. The pre-hook
+  -- may stop this session, close the window, change setup or raise an error.
+  session.post_hook = config.post_hook
   if config.pre_hook then
     window.call(self.winid, function() config.pre_hook(session.info) end)
   end
   if self.session ~= session then return end
-  session.post_hook = config.post_hook
   if not self:valid() then self:tear_down(); return end
 
   if config.hide_cursor and self.opts.move_cursor and vim.o.termguicolors and vim.o.guicursor ~= "" then
@@ -256,8 +258,9 @@ function scroll:scroll_one_line(lines_to_scroll, scroll_window, scroll_cursor)
     if not cursor_moved then return math.max(1, math.abs(vim.fn.winline() - row)) end
     return 1
   end
-  local ok, rows = pcall(window.call, self.winid, move)
-  if not ok or rows == 0 then return false end
+  -- Let the frame's protected call report errors after releasing resources.
+  local rows = window.call(self.winid, move)
+  if rows == 0 then return false end
   self.relative_line = self.relative_line + direction * math.min(rows, math.abs(lines_to_scroll))
   return true
 end

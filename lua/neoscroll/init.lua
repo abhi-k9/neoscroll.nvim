@@ -135,9 +135,10 @@ function neoscroll.new_scroll(lines, opts)
   -- Relative input can extend an existing row target. A saved-view motion
   -- (kind is set) or a change to move_cursor needs a fresh session.
   if scroll and (not scroll:valid() or scroll.kind or scroll.opts.move_cursor ~= opts.move_cursor) then
+    local buf = vim.api.nvim_win_get_buf(winid)
     scroll:tear_down()
     -- A post-hook may already have started a newer motion.
-    if animations.get(winid) then return end
+    if animations.get(winid) or not window.can_move(winid) or vim.api.nvim_win_get_buf(winid) ~= buf then return end
     scroll = nil
   end
   scroll = scroll or animations.new(winid)
