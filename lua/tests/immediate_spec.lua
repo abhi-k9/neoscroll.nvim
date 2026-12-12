@@ -9,6 +9,18 @@ describe("synchronous motions", function()
     n.setup({ reduced_motion = false })
   end)
 
+  it("gives explicit zero priority over the global duration callback", function()
+    n.setup({
+      duration = function()
+        return 200
+      end,
+    })
+    n.scroll(9, { duration = 0 })
+    assert.equals(109, vim.fn.line("."))
+    assert.is_false(n.is_scrolling())
+    n.setup({ duration = false })
+  end)
+
   it("finishes large zero-duration requests before returning", function()
     n.scroll(1500, { duration = 0 })
     assert.equals(1600, vim.fn.line("."))

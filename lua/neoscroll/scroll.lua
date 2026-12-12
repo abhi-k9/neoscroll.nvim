@@ -124,13 +124,16 @@ end
 ---@param frame fun(progress: number, immediate?: boolean): boolean
 function scroll:start(frame)
   local ok, err = pcall(function()
-    local duration = timing.duration(self, config)
     -- A macro's next command must see the finished motion, even if a long
     -- relative scroll would normally span several frame budgets.
     local immediate = config.reduced_motion
-      or duration <= 0
+      or self.opts.duration == 0
+      or config.duration_multiplier == 0
       or vim.fn.reg_executing() ~= ""
       or require("neoscroll.config").excluded(vim.api.nvim_win_get_buf(self.winid))
+    -- A duration policy cannot re-enable explicitly disabled animation.
+    local duration = immediate and 0 or timing.duration(self, config)
+    immediate = duration == 0
     if not self.session then
       self:set_up(immediate)
     end
