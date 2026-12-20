@@ -12,7 +12,8 @@ end
 ---@param keys string Native Normal-mode command with any count and translated control keys.
 ---@param opts neoscroll.ScrollOpts
 ---@param kind string Identifies motions that can reuse the active animation in this window.
-local function move(keys, opts, kind)
+---@param command? string Direction-specific key for centered half-pages.
+local function move(keys, opts, kind, command)
   local animation = animations.prepare(opts, kind)
   if not animation then
     return
@@ -20,8 +21,9 @@ local function move(keys, opts, kind)
   local winid = animation.winid
   local extend = animation.session and kind ~= "jump" and kind ~= "align"
   local function plan()
-    -- Extend a repeated half-page from its pending destination. A native jump
-    -- records the visible origin in the jumplist, so plan it from that origin.
+    -- Plan centered keys in input order, including reversals. Neovim resolves
+    -- counts, folds and boundaries from the pending destination. The visible
+    -- view is only the starting point of the next animation segment.
     local origin = vim.fn.winsaveview()
     local row = vim.fn.winline()
     if extend then
@@ -40,7 +42,9 @@ local function move(keys, opts, kind)
   end
   local views = window.call(winid, plan)
   local origin, destination = views[1], views[2]
-  if not animation.session and vim.deep_equal(origin, destination) then
+  if origin.lnum == destination.lnum and vim.deep_equal(origin, destination) then
+    -- Opposite keys may cancel all travel before the first frame moves.
+    animation:tear_down()
     return
   end
 
@@ -51,7 +55,8 @@ local function move(keys, opts, kind)
     local distance = math.max(views[3], math.min(height, math.abs(destination.lnum - origin.lnum)))
     opts.duration = (opts.half_win_duration or 250) * distance / (height / 2)
   end
-  animation.repeats = extend and animation.repeats + 1 or 0
+  animation.repeats = extend and animation.command == command and animation.repeats + 1 or 0
+  animation.command = command
   animation.distance = math.max(
     views[3],
     math.abs(destination.lnum - origin.lnum),
