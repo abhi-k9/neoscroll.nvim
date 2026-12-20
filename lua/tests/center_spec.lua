@@ -48,4 +48,49 @@ describe("centered half pages", function()
     finish(300)
     assert.same(expected, vim.fn.winsaveview())
   end)
+
+  -- A redraw can normalize an invalid intermediate column and make the next
+  -- frame think the user moved. Inspect the frame before any redraw runs.
+  it("keeps intermediate byte columns on character boundaries", function()
+    local startofline = vim.o.startofline
+    vim.o.startofline = false
+    vim.wo.scroll = 10
+    api.nvim_buf_set_lines(0, 54, 55, false, { "界界" })
+    vim.cmd("normal! 50G02lzz")
+    n.ctrl_d({
+      duration = 60000,
+      easing = function()
+        return 0.5
+      end,
+    })
+    local cursor = api.nvim_win_get_cursor(0)
+    n.stop()
+    vim.o.startofline = startofline
+    assert.same({ 55, 0 }, cursor)
+  end)
+
+  it("clips only complete wrapped rows when the number column changes width", function()
+    local cpo = vim.o.cpoptions
+    vim.opt.cpoptions:append("n")
+    vim.wo.number = true
+    vim.wo.wrap = true
+    vim.wo.smoothscroll = true
+    vim.wo.scroll = 7
+    api.nvim_buf_set_lines(0, 0, -1, false, { string.rep("x", 20000) })
+    vim.cmd("normal! gg5000|zz")
+    vim.cmd.redraw()
+    local width = api.nvim_win_get_width(0)
+    local gutter = vim.fn.getwininfo(api.nvim_get_current_win())[1].textoff
+    n.ctrl_u({
+      duration = 60000,
+      easing = function()
+        return 0.5
+      end,
+    })
+    local skip = vim.fn.winsaveview().skipcol
+    n.stop()
+    vim.o.cpoptions = cpo
+    assert.is_true(skip > 0)
+    assert.equals(0, (skip + gutter) % width)
+  end)
 end)

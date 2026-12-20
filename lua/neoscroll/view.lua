@@ -7,6 +7,30 @@ local function between(first, last, progress)
   return math.floor(first + (last - first) * progress + 0.5)
 end
 
+-- Neovim adjusts partial characters and partial screen rows on redraw.
+-- Resolve those offsets now so the next frame sees the same view and
+-- doesn't mistake the adjustment for a manual cursor or viewport change.
+local function restore_frame(view, winid)
+  if view.skipcol > 0 then
+    local info = vim.fn.getwininfo(winid)[1]
+    local first = math.max(1, info.width - info.textoff)
+    local width = first
+    -- With 'cpoptions' flag n, continuation rows use the number column.
+    if vim.o.cpoptions:find("n") and (vim.wo.number or vim.wo.relativenumber) then
+      local last = vim.wo.number and vim.fn.line("$") or info.height
+      width = width + math.max(vim.wo.numberwidth, #tostring(last) + 1)
+    end
+    local rows = math.floor((view.skipcol - first) / width + 0.5)
+    view.skipcol = rows < 0 and 0 or first + rows * width
+  end
+  if view.col > 0 then
+    -- cursor() snaps a byte offset to the start of its character.
+    vim.fn.cursor(view.lnum, view.col + 1)
+    view.col = vim.fn.col(".") - 1
+  end
+  vim.fn.winrestview(view)
+end
+
 -- Let Neovim resolve folds, scrolloff and cursor columns once. Both axes then
 -- approach the saved destination together, including at the buffer edges.
 ---@param keys string Native Normal-mode command with any count and translated control keys.
@@ -75,7 +99,7 @@ local function move(keys, opts, kind, command)
         for field, value in pairs(destination) do
           view[field] = between(origin[field], value, progress)
         end
-        vim.fn.winrestview(view)
+        restore_frame(view, winid)
       end
     end)
     return progress < 1
