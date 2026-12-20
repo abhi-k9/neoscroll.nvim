@@ -40,7 +40,8 @@ jobs:
         include:
           - os: windows-latest
             neovim: stable
-          - os: macos-latest
+          # The standard Intel pool also runs the host's macOS smoke tests.
+          - os: macos-26-intel
             neovim: stable
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
