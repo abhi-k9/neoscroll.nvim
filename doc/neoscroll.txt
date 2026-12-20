@@ -11,9 +11,10 @@ spec with `opts = {}` does this for you.
 <
 In init.vim, use `lua require("neoscroll").setup()`.
 
-Press CTRL-D to scroll down or CTRL-U to scroll up. Repeated presses extend a
-scroll. Reversing direction can shorten the remaining distance. To see which
-mapping is active, use `:verbose nmap <C-d>`.
+Press CTRL-D to scroll down or CTRL-U to scroll up. Repeated presses extend
+a scroll. Relative scrolling brakes on reversal. Centered half-pages follow
+the sequence of native destinations. See |neoscroll-center_half_page|.
+To see which mapping is active, use `:verbose nmap <C-d>`.
 
     Built-in keys and timings ........ |neoscroll-default-mappings|
     Lua API .......................... |neoscroll-functions|
@@ -168,8 +169,19 @@ mappings                                                  *neoscroll-mappings*
 
 center_half_page                                  *neoscroll-center_half_page*
     Boolean, default false. Animate the cursor and view together to the result
-    of CTRL-D zz or CTRL-U zz. Repeated presses of the same centered motion
-    extend its destination. See |neoscroll.ctrl_d()|.
+    of CTRL-D zz or CTRL-U zz. Each centered press in the same window acts
+    on the previous destination, even when the direction changes. Animation
+    continues from the current frame. Reversing resets repeat acceleration.
+    If no travel remains, the session ends immediately. See |neoscroll-hooks|.
+
+    For example, with 'scroll' set to 15, CTRL-D CTRL-U normally returns to
+    the same centered view. Counts change 'scroll' as usual. After 2 CTRL-D
+    and 7 CTRL-U it is 7. Folds, wrapping and buffer boundaries can make the
+    two directions asymmetric. Neovim computes each step in order.
+
+    |neoscroll.stop()|, manual navigation and switching to a different motion
+    type discard the pending view. A later press starts from the visible
+    position. See |neoscroll.ctrl_d()|.
 
 reduced_motion                                      *neoscroll-reduced_motion*
     Boolean, default false. Apply the final motion in the current call with
@@ -181,8 +193,9 @@ repeat_acceleration                            *neoscroll-repeat_acceleration*
     Nonnegative number, default 0.25. Same-direction relative and page
     repeats increase playback speed by this fraction per repeat, up to
     twice the normal speed. Zero disables this increase. Relative input
-    queues at most five times the latest step. Opposite input first brakes
-    pending rows, then uses any remaining distance in the new direction.
+    queues at most five times the latest step. For relative scrolling only,
+    opposite input first brakes pending rows, then uses any remaining
+    distance in the new direction.
 
 duration                                                  *neoscroll-duration*
     Optional function returning finite nonnegative milliseconds. A per-call

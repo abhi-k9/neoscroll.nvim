@@ -56,7 +56,7 @@ function timing.duration(motion, config)
       repeats = motion.repeats,
       winid = motion.winid,
       height = vim.api.nvim_win_get_height(motion.winid),
-      kind = motion.kind or "scroll",
+      kind = motion.command or motion.kind or "scroll",
     })
   end
   assert(

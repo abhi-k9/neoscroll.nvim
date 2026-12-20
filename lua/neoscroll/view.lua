@@ -7,12 +7,37 @@ local function between(first, last, progress)
   return math.floor(first + (last - first) * progress + 0.5)
 end
 
+-- Neovim adjusts partial characters and partial screen rows on redraw.
+-- Resolve those offsets now so the next frame sees the same view and
+-- doesn't mistake the adjustment for a manual cursor or viewport change.
+local function restore_frame(view, winid)
+  if view.skipcol > 0 then
+    local info = vim.fn.getwininfo(winid)[1]
+    local first = math.max(1, info.width - info.textoff)
+    local width = first
+    -- With 'cpoptions' flag n, continuation rows use the number column.
+    if vim.o.cpoptions:find("n") and (vim.wo.number or vim.wo.relativenumber) then
+      local last = vim.wo.number and vim.fn.line("$") or info.height
+      width = width + math.max(vim.wo.numberwidth, #tostring(last) + 1)
+    end
+    local rows = math.floor((view.skipcol - first) / width + 0.5)
+    view.skipcol = rows < 0 and 0 or first + rows * width
+  end
+  if view.col > 0 then
+    -- cursor() snaps a byte offset to the start of its character.
+    vim.fn.cursor(view.lnum, view.col + 1)
+    view.col = vim.fn.col(".") - 1
+  end
+  vim.fn.winrestview(view)
+end
+
 -- Let Neovim resolve folds, scrolloff and cursor columns once. Both axes then
 -- approach the saved destination together, including at the buffer edges.
 ---@param keys string Native Normal-mode command with any count and translated control keys.
 ---@param opts neoscroll.ScrollOpts
 ---@param kind string Identifies motions that can reuse the active animation in this window.
-local function move(keys, opts, kind)
+---@param command? string Direction-specific key for centered half-pages.
+local function move(keys, opts, kind, command)
   local animation = animations.prepare(opts, kind)
   if not animation then
     return
@@ -20,8 +45,9 @@ local function move(keys, opts, kind)
   local winid = animation.winid
   local extend = animation.session and kind ~= "jump" and kind ~= "align"
   local function plan()
-    -- Extend a repeated half-page from its pending destination. A native jump
-    -- records the visible origin in the jumplist, so plan it from that origin.
+    -- Plan centered keys in input order, including reversals. Neovim resolves
+    -- counts, folds and boundaries from the pending destination. The visible
+    -- view is only the starting point of the next animation segment.
     local origin = vim.fn.winsaveview()
     local row = vim.fn.winline()
     if extend then
@@ -40,7 +66,9 @@ local function move(keys, opts, kind)
   end
   local views = window.call(winid, plan)
   local origin, destination = views[1], views[2]
-  if not animation.session and vim.deep_equal(origin, destination) then
+  if origin.lnum == destination.lnum and vim.deep_equal(origin, destination) then
+    -- Opposite keys may cancel all travel before the first frame moves.
+    animation:tear_down()
     return
   end
 
@@ -51,7 +79,8 @@ local function move(keys, opts, kind)
     local distance = math.max(views[3], math.min(height, math.abs(destination.lnum - origin.lnum)))
     opts.duration = (opts.half_win_duration or 250) * distance / (height / 2)
   end
-  animation.repeats = extend and animation.repeats + 1 or 0
+  animation.repeats = extend and animation.command == command and animation.repeats + 1 or 0
+  animation.command = command
   animation.distance = math.max(
     views[3],
     math.abs(destination.lnum - origin.lnum),
@@ -70,7 +99,7 @@ local function move(keys, opts, kind)
         for field, value in pairs(destination) do
           view[field] = between(origin[field], value, progress)
         end
-        vim.fn.winrestview(view)
+        restore_frame(view, winid)
       end
     end)
     return progress < 1

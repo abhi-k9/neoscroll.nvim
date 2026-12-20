@@ -153,7 +153,13 @@ local function page(opts, direction, half)
     end
     local suffix = half and center and "zz" or ""
     local keys = (count > 0 and tostring(count) or "") .. vim.keycode(key) .. suffix
-    require("neoscroll.view").move(keys, opts, key .. suffix)
+    -- Both centered directions share a destination. Keep the specific key
+    -- for timing callbacks and for detecting a change of direction.
+    if suffix ~= "" then
+      require("neoscroll.view").move(keys, opts, "centered", key .. suffix)
+    else
+      require("neoscroll.view").move(keys, opts, key)
+    end
     return
   end
   local lines = half and vim.wo[winid].scroll or vim.api.nvim_win_get_height(winid)

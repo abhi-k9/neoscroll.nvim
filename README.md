@@ -5,7 +5,8 @@ half a page, or `zz` to bring the current line to the center. Neoscroll animates
 the cursor and viewport and can scroll another split while you keep typing in
 the current one. [Watch the scrolling demo](https://user-images.githubusercontent.com/41967813/121818668-7b36c800-cc80-11eb-8c3a-45a4767b8f05.mp4)
 
-Upgrading an existing configuration? See the [migration notes](#migrating-an-existing-setup).
+Upgrading an existing configuration? See the [changelog](CHANGELOG.md) and
+[migration notes](#migrating-an-existing-setup).
 
 ## Installation
 
@@ -56,6 +57,24 @@ lines and sets the window's `scroll` option to 3 for subsequent half-pages.
 centers line 42. Without counts, full pages use the window height and the
 viewport keys use the percentage above. The boundary settings apply to
 relative motions. Counted keys and centered half-pages use native destinations.
+
+### Repeating and reversing centered half-pages
+
+With `center_half_page = true`, each press starts from where the preceding
+key would finish. The animation continues from the visible frame, so it
+can turn around without jumping to the previous target. Starting centered
+on line 401 with `scroll=15` in a file of short lines gives these results.
+
+| Input | Native destinations in order | Final line |
+| --- | --- | --- |
+| `<C-d><C-d><C-d>` | 416 → 431 → 446 | 446 |
+| `<C-d><C-u>` | 416 → 401 | 401 |
+| `2<C-d>7<C-u>` | 403 → 396 | 396 |
+
+The last example leaves `scroll=7`. Near a boundary, across folds, or with
+wrapped lines, opposite keys may land elsewhere. Neovim resolves each step
+using the current window. A reversal resets repeat acceleration. If the view
+is already at the new destination, the animation ends immediately.
 
 ## Options
 
@@ -117,8 +136,8 @@ require("neoscroll").setup({
 
 ### Timing callbacks
 
-Each repeated press during a relative scroll adds 25% to playback speed,
-up to twice the initial speed. Set `repeat_acceleration = 0` to disable that
+Repeating a relative or centered page scroll in the same direction adds 25%
+to playback speed, up to twice the initial speed. Set `repeat_acceleration = 0` to disable that
 speed increase. For a consistent speed across differently sized windows,
 compute the duration from the requested distance. This example takes about
 six milliseconds per row, bounded between 60 and 300 milliseconds.
@@ -233,6 +252,10 @@ mode keeps its native keys. Use `require("neoscroll").stop()` to cancel
 explicitly or `require("neoscroll").is_scrolling(winid)` to check another window.
 Moving the cursor or viewport manually, editing text, or leaving the target
 window also interrupts the animation.
+An interruption discards the pending destination. The next motion starts
+from the resulting view. Switching between centered and relative scrolling
+also starts a new motion.
+
 Immediate motions run hooks and skip intermediate frames. Very large relative
 motions can occupy the editor until they finish. Use `gg` or `G` for long jumps.
 
@@ -285,7 +308,9 @@ nvim -u NONE -i NONE --cmd 'set rtp^=.' -c 'lua require("neoscroll").setup()' RE
    [Row movement](lua/neoscroll/relative.lua) · [Window measurements](lua/neoscroll/window.lua) · [Boundary rules](lua/neoscroll/logic.lua)
 3. For alignment, counted keys, centered half-pages and jumps, Neovim can
    compute the destination. The plugin saves it, restores the starting view,
-   and animates between them. Both motion paths use the same per-window timer
+   and animates between them. Both centered directions share one pending
+   view per window. An extension replaces the frame callback, so a queued
+   callback from the old frame can safely exit. Both paths use one timer
    and release temporary editor settings when the animation ends.
    [Native destinations](lua/neoscroll/view.lua) · [Timing](lua/neoscroll/timing.lua) · [Frames](lua/neoscroll/scroll.lua) · [Editor state](lua/neoscroll/state.lua)
 
@@ -309,13 +334,16 @@ nvim --headless -i NONE -u NONE --cmd 'set rtp+=../plenary.nvim' \
 ```
 
 For a single spec, replace the final command with
-`-c 'PlenaryBustedFile lua/tests/frame_spec.lua'`. With Plenary loaded by your
+`-c 'PlenaryBustedFile lua/tests/reversal_spec.lua'`. With Plenary loaded by your
 usual Neovim configuration, `just test` also runs the full suite.
 
 - `scroll_spec.lua` checks round trips under all eight combinations of
   `stop_eof`, `respect_scrolloff`, and `cursor_scrolls_alone`.
 - `frame_spec.lua` covers timing and repeated input. `screen_rows_spec.lua`
   covers wrapped and virtual rows.
+- `reversal_spec.lua` controls easing progress and callback order. It compares
+  the complete view, selection and `scroll` with sequential native commands.
+- `center_spec.lua` checks intermediate character and wrapped-row boundaries.
 - `window_target_spec.lua` checks split windows, Telescope targets, and cleanup.
 - `animation_spec.lua` runs `option_set.lua` in a separate Neovim process
   to exercise cancellation from option callbacks after startup.
@@ -327,11 +355,30 @@ Pass `(timeout_ms, winid)` to wait for another window.
 `input_spec.lua` checks actual keypresses and buffer integrity.
 `native_spec.lua` compares counted and repeated motions with unmapped Neovim.
 
+### Reproduce a mid-animation reversal
+
+From the checkout, run `nvim -u NONE -i NONE --cmd 'set rtp^=.'` in a
+100 × 34 terminal. In a fresh buffer, run these commands.
+
+```vim
+:lua require("neoscroll").setup({ center_half_page = true, duration = function(ctx) return math.min(155, 10 * ctx.distance) end, easing = function(t) return (1 - math.cos(math.pi * t)) / 2 end })
+:lua vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.tbl_map(tostring, vim.fn.range(1, 1000)))
+:setlocal scroll=15
+:normal! 401Gzz
+:lua local input = vim.api.nvim_input; input("<C-d>"); vim.defer_fn(function() input("<C-u>") end, 70)
+```
+
+After settling, compare `:echo winsaveview()` with a fresh run of
+`:normal! 401Gzz`. Try 25 and 210 ms as well. To check other sequences,
+run each native key with its count followed by `zz` from the same initial
+view. Compare the final view and `scroll` after all keys have run.
+
 ### Lint and benchmark
 
 `just lint` runs StyLua 2.7.0 and Selene 0.33.0. Use `just format` to apply
-formatting. CI tests Neovim 0.12.0, 0.13.0 and stable. The nightly job is
-advisory. [Test suites](lua/tests) · [CI workflow](.github/workflows/tests.yml)
+formatting. CI tests Neovim 0.12.0, 0.13.0 and stable on Linux, plus stable
+on Windows and macOS. The Linux nightly job is advisory.
+[Test suites](lua/tests) · [CI workflow](.github/workflows/tests.yml)
 
 Run `just benchmark` or the following command to compare focused and background
 motions. Each case checks focus and destination, warms up once and reports the
