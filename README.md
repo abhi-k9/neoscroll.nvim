@@ -3,11 +3,9 @@
 Smooth scrolling for Neovim 0.12.0 and later. Press `<C-d>` or `<C-u>` to move
 half a page, or `zz` to bring the current line to the center. Neoscroll animates
 the cursor and viewport and can scroll another split while you keep typing in
-the current one. [Watch the scrolling demo](https://user-images.githubusercontent.com/41967813/121818668-cc80-11eb-8c3a-45a4767b8f05.mp4)
+the current one. [Watch the scrolling demo](https://user-images.githubusercontent.com/41967813/121818668-7b36c800-cc80-11eb-8c3a-45a4767b8f05.mp4)
 
-This fork adds per-window animations, counted jumps, centered half-pages,
-and timing callbacks. See the [changelog](CHANGELOG.md) and
-[migration notes](#migrating-an-existing-setup).
+Upgrading an existing configuration? See the [migration notes](#migrating-an-existing-setup).
 
 ## Installation
 
@@ -24,9 +22,8 @@ return {
 }
 ```
 
-With vim-plug, use `Plug 'abhi-k9/neoscroll.nvim'`. With Packer, use
-`use 'abhi-k9/neoscroll.nvim'`. After the plugin loads, call the following from
-your Neovim configuration.
+With vim-plug, use `Plug 'abhi-k9/neoscroll.nvim'`. After the plugin loads,
+call the following from your Neovim configuration.
 
 ```lua
 require("neoscroll").setup()
@@ -118,7 +115,7 @@ require("neoscroll").setup({
 })
 ```
 
-### Timing and accessibility
+### Timing callbacks
 
 Each repeated press during a relative scroll adds 25% to playback speed,
 up to twice the initial speed. Set `repeat_acceleration = 0` to disable that
@@ -144,7 +141,7 @@ window. Use `duration = false` in a later setup call to clear the callback.
 
 ## Custom mappings
 
-Use `mappings = {}` on initial setup to supply your own keys. In this example
+Use `mappings = {}` to supply your own keys. In this example
 `<C-d>` centers one half-page scroll and `<leader>k` scrolls the viewport
 upward by a quarter of its height. A negative distance moves up. An integer is
 a row count, so `1` means one row and `0.25` means a quarter-window.
@@ -206,7 +203,8 @@ require("telescope.builtin").buffers({ previewer = previewer })
 
 Set `telescope_scroll_opts = { duration = 150, easing = "sine" }` in Neoscroll
 setup to customize preview scrolling. The helper targets the preview window
-while keyboard focus stays in the picker.
+while keyboard focus stays in the picker. Scroll requests are ignored while
+the preview window is missing or displays a different buffer.
 
 ## Exclusions and which-key
 
@@ -233,7 +231,8 @@ Use `reduced_motion = true` to finish motions synchronously. A per-call
 Entering Insert, Replace or Select mode cancels a running motion. Select
 mode keeps its native keys. Use `require("neoscroll").stop()` to cancel
 explicitly or `require("neoscroll").is_scrolling(winid)` to check another window.
-A manual cursor move, edit or window switch also interrupts the animation.
+Moving the cursor or viewport manually, editing text, or leaving the target
+window also interrupts the animation.
 Immediate motions run hooks and skip intermediate frames. Very large relative
 motions can occupy the editor until they finish. Use `gg` or `G` for long jumps.
 
@@ -254,7 +253,8 @@ Run `:checkhealth neoscroll` to check setup, options and mapping conflicts.
 - Use `easing` in place of `easing_function`. Remove `use_local_scrolloff`.
   Neovim resolves the window override and inherited global value.
 - Convert `scroll(10, true, 150)` to `scroll(10, { duration = 150 })`.
-  Replace `set_mappings()` with `vim.keymap.set` as shown above.
+  Replace `set_mappings()` with `vim.keymap.set` as shown above. Legacy
+  argument strings run as Lua code and must come from trusted configuration.
 - Use `"x"` for Visual mappings. `"v"` also covers Select mode, where motion
   keys could replace selected text. Direct calls in Select mode are ignored.
 - Use `:NeoscrollDisableGlobalPM`. Both older spellings still work.
@@ -317,6 +317,8 @@ usual Neovim configuration, `just test` also runs the full suite.
 - `frame_spec.lua` covers timing and repeated input. `screen_rows_spec.lua`
   covers wrapped and virtual rows.
 - `window_target_spec.lua` checks split windows, Telescope targets, and cleanup.
+- `animation_spec.lua` runs `option_set.lua` in a separate Neovim process
+  to exercise cancellation from option callbacks after startup.
 
 When adding a motion test, call `require("tests.wait_for_scroll")()` before
 checking the final view. This waits for the current window's animation to end.
@@ -327,7 +329,7 @@ Pass `(timeout_ms, winid)` to wait for another window.
 
 ### Lint and benchmark
 
-`just lint` runs StyLua 2.6.0 and Selene 0.33.0. Use `just format` to apply
+`just lint` runs StyLua 2.7.0 and Selene 0.33.0. Use `just format` to apply
 formatting. CI tests Neovim 0.12.0, 0.13.0 and stable. The nightly job is
 advisory. [Test suites](lua/tests) · [CI workflow](.github/workflows/tests.yml)
 
@@ -343,4 +345,4 @@ nvim --headless -i NONE -u NONE --cmd 'set rtp^=.' -l scripts/benchmark.lua
 ## Acknowledgements
 
 Neoscroll was inspired by vim-smoothie and neo-smooth-scroll.nvim.
-[vim-smoothie](https://github.com/psliwka/vim-smoothie) · [neo-smooth-scroll.nvim](https://github.com/cossonleo/neo-smooth-scroll.nvim)
+[vim-smoothie](https://github.com/psliwka/vim-smoothie)

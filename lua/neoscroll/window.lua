@@ -13,6 +13,26 @@
 
 local window = {}
 
+-- winsaveview() also includes curswant, which can change on redraw even
+-- when both the cursor and the viewport stayed in place.
+function window.cursor_moved(before, after)
+  return before.lnum ~= after.lnum or before.col ~= after.col or before.coladd ~= after.coladd
+end
+
+function window.viewport_moved(before, after)
+  return before.topline ~= after.topline
+    or before.topfill ~= after.topfill
+    or before.leftcol ~= after.leftcol
+    or before.skipcol ~= after.skipcol
+end
+
+-- winrestview() can leave 'scrolloff' adjustments pending until redraw.
+-- Resolve them before recording the view used to detect user input.
+function window.rendered_view()
+  vim.fn.winline()
+  return vim.fn.winsaveview()
+end
+
 -- In Select mode a printable Normal command such as "1gj" replaces text.
 -- A preview in another split may still scroll while the user types here.
 function window.can_move(winid)

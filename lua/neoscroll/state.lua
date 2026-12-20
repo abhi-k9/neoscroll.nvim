@@ -15,6 +15,9 @@ local function pause_highlighting(buf)
   local saved = { users = 1, syntax = vim.bo[buf].syntax }
   highlights[buf] = saved
   vim.bo[buf].syntax = "OFF"
+  if highlights[buf] ~= saved then
+    return
+  end
   local highlighter = vim.treesitter.highlighter.active[buf]
   if highlighter then
     saved.language = highlighter.tree:lang()
@@ -41,6 +44,8 @@ local function resume_highlighting(buf)
 end
 
 function state.acquire(winid, session, move_cursor)
+  -- OptionSet handlers can cancel the motion synchronously. Record each
+  -- change before setting the option and stop acquiring resources on release.
   if
     config.hide_cursor
     and move_cursor
@@ -50,6 +55,9 @@ function state.acquire(winid, session, move_cursor)
   then
     session.cursor_style = vim.o.guicursor
     vim.o.guicursor = hidden_cursor
+    if session.released then
+      return
+    end
   end
 
   -- Record only the entries we add. An unrelated plugin can change the
@@ -65,8 +73,11 @@ function state.acquire(winid, session, move_cursor)
     end
   end
   if next(added) then
-    vim.wo[winid].eventignorewin = table.concat(ignored, ",")
     session.events = added
+    vim.wo[winid].eventignorewin = table.concat(ignored, ",")
+    if session.released then
+      return
+    end
   end
 
   local performance_mode = vim.b[session.buf].neoscroll_performance_mode
@@ -95,6 +106,7 @@ function state.release_events(winid, session)
 end
 
 function state.release(winid, session)
+  session.released = true
   if session.cursor_style and vim.o.guicursor == hidden_cursor then
     vim.o.guicursor = session.cursor_style
   end

@@ -27,6 +27,25 @@ describe("animation lifecycle", function()
     assert.equals(57, vim.fn.line("."))
   end)
 
+  it("releases partially acquired state on OptionSet cancellation", function()
+    -- Neovim suppresses OptionSet during startup, when Plenary runs its specs.
+    local result = vim
+      .system({
+        vim.v.progpath,
+        "--headless",
+        "-i",
+        "NONE",
+        "-u",
+        "NONE",
+        "--cmd",
+        "set rtp^=.",
+        "-l",
+        "lua/tests/option_set.lua",
+      }, { text = true })
+      :wait(5000)
+    assert.equals(0, result.code, result.stderr)
+  end)
+
   it("restores cursor, syntax and only the events it added after interruption", function()
     vim.o.termguicolors = true
     local cursor = vim.o.guicursor

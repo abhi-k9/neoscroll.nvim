@@ -64,6 +64,15 @@ local function string_list(value, name)
 end
 
 function config.validate_motion(opts)
+  if opts.winid ~= nil then
+    assert(nonnegative(opts.winid) and opts.winid % 1 == 0, "winid must be a nonnegative integer")
+  end
+  if opts.half_win_duration ~= nil then
+    assert(nonnegative(opts.half_win_duration), "half_win_duration must be finite and nonnegative")
+  end
+  if opts.center ~= nil then
+    vim.validate("center", opts.center, "boolean")
+  end
   if opts.count ~= nil then
     assert(
       nonnegative(opts.count) and opts.count % 1 == 0 and opts.count <= 2147483647,
@@ -111,6 +120,17 @@ function config.validate(opts)
       string_list(value, key)
     elseif key == "telescope_scroll_opts" then
       vim.validate(key, value, "table")
+      local fields = {
+        duration = true,
+        easing = true,
+        move_cursor = true,
+        cursor_only = true,
+        info = true,
+        winid = true,
+      }
+      for field in pairs(value) do
+        assert(fields[field], "Unknown telescope_scroll_opts field: " .. tostring(field))
+      end
       config.validate_motion(value)
     elseif key == "easing" then
       assert(timing.is_easing(value), "Invalid Neoscroll easing: " .. tostring(value))
@@ -128,7 +148,7 @@ end
 -- opts table stable and replace lists so a shorter list actually removes keys.
 function config.set_options(custom_opts)
   vim.validate("options", custom_opts, "table")
-  local update = vim.tbl_extend("force", {}, custom_opts)
+  local update = vim.deepcopy(custom_opts)
   if update.easing_function ~= nil then
     if update.easing == nil then
       update.easing = update.easing_function
@@ -148,7 +168,7 @@ function config.set_options(custom_opts)
     vim.g.neoscroll_performance_mode = update.performance_mode
   end
   for key, value in pairs(update) do
-    config.opts[key] = type(value) == "table" and vim.deepcopy(value) or value
+    config.opts[key] = value
   end
 end
 
@@ -166,13 +186,7 @@ function config.set_mappings(custom_mappings)
     vim.log.levels.WARN,
     { title = "Neoscroll" }
   )
-  for key, mapping in pairs(custom_mappings) do
-    -- Legacy arguments are expressions such as vim.wo.scroll. Evaluate them
-    -- in the window where the key is pressed.
-    local args = table.concat(mapping[2], ", ")
-    local cmd = ("<cmd>lua require('neoscroll').%s(%s)<CR>"):format(mapping[1], args)
-    vim.keymap.set({ "n", "x" }, key, cmd, { silent = true })
-  end
+  require("neoscroll.mappings").install_legacy(custom_mappings)
 end
 
 return config

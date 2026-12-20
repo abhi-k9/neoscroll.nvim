@@ -60,14 +60,17 @@ function scroll:valid()
   then
     return false
   end
-  -- Compare with the last rendered position even while CursorMoved is muted.
-  if not session.cursor then
+  -- A user can scroll the view without moving the cursor (e.g. normal! zt).
+  if not session.view then
     return true
   end
-  local pos = vim.api.nvim_win_get_cursor(self.winid)
+  local view = window.call(self.winid, vim.fn.winsaveview)
+  -- Closing another split can reflow this view around the same cursor.
+  session.resized = session.height ~= vim.api.nvim_win_get_height(self.winid)
+    or session.width ~= vim.api.nvim_win_get_width(self.winid)
   return not session.interrupted
-    and pos[1] == session.cursor[1]
-    and pos[2] == session.cursor[2]
+    and not window.cursor_moved(session.view, view)
+    and (session.resized or not window.viewport_moved(session.view, view))
     and vim.api.nvim_buf_get_changedtick(session.buf) == session.tick
 end
 
@@ -77,11 +80,8 @@ function scroll:lines_to_scroll()
 end
 
 function scroll:set_up(immediate)
-  local session = { buf = vim.api.nvim_win_get_buf(self.winid), info = self.opts.info }
-  -- Register this motion before the hook so closing the window from inside
-  -- the hook can find the session and tear it down.
-  self.session = session
-  active[self.winid] = self
+  local session = self.session
+  session.started = true
   if not immediate and self.kind == "jump" then
     -- CTRL-O can return to the origin before the first frame has moved.
     -- Cursor coordinates alone cannot distinguish that from inactivity.
@@ -121,6 +121,7 @@ function scroll:tear_down()
   -- Detach before running user code. A post-hook can immediately start a new
   -- motion in this same window.
   self.session = nil
+  self.frame = nil
   active[self.winid] = nil
   if session.listener then
     vim.on_key(nil, session.listener)
@@ -129,7 +130,9 @@ function scroll:tear_down()
     self.timer:stop()
     self.timer:close()
   end
-  state.release(self.winid, session)
+  -- A highlighter can fail to restart if its parser disappeared mid-motion.
+  -- The user's cleanup must still run in that case.
+  local released, err = pcall(state.release, self.winid, session)
   if session.post_hook then
     -- A closed preview or a buffer switch can invalidate the original
     -- window context. Give the hook its original buffer whenever possible.
@@ -147,11 +150,21 @@ function scroll:tear_down()
       hook()
     end
   end
+  if not released then
+    error(err)
+  end
 end
 
 ---Start or retarget a motion. A pre-hook can close the window during setup.
 ---@param frame fun(progress: number, immediate?: boolean): boolean
 function scroll:start(frame)
+  -- Publish ownership before invoking a timing callback or a hook. Either
+  -- can cancel or replace the request, including on the same session.
+  if not self.session then
+    self.session = { buf = vim.api.nvim_win_get_buf(self.winid), info = self.opts.info }
+    active[self.winid] = self
+  end
+  self.frame = frame
   local ok, err = pcall(function()
     -- A macro's next command must see the finished motion, even if a long
     -- relative scroll would normally span several frame budgets.
@@ -159,28 +172,39 @@ function scroll:start(frame)
       or self.opts.duration == 0
       or config.duration_multiplier == 0
       or vim.fn.reg_executing() ~= ""
-      or settings.excluded(vim.api.nvim_win_get_buf(self.winid))
+      or settings.excluded(self.session.buf)
     -- A duration policy cannot re-enable explicitly disabled animation.
     local duration = immediate and 0 or timing.duration(self, config)
+    if self.frame ~= frame then
+      return
+    end
     immediate = duration == 0
-    if not self.session then
+    if not self.session.started then
+      if not self:valid() then
+        self:tear_down()
+        return
+      end
       self:set_up(immediate)
     end
-    if not self.session then
+    if self.frame ~= frame then
       return
     end
     if immediate then
       if self:valid() then
         frame(1, true)
       end
-      self:tear_down()
+      if self.frame == frame then
+        self:tear_down()
+      end
     else
       self.timer = self.timer or vim.uv.new_timer()
       self:animate(duration, self.opts.easing, frame)
     end
   end)
   if not ok then
-    self:tear_down()
+    if self.frame == frame then
+      self:tear_down()
+    end
     error(err)
   end
 end
@@ -220,7 +244,9 @@ function scroll:animate(duration, easing, frame)
       end
       return
     end
-    self.session.cursor = vim.api.nvim_win_get_cursor(self.winid)
+    self.session.view = window.call(self.winid, window.rendered_view)
+    self.session.height = vim.api.nvim_win_get_height(self.winid)
+    self.session.width = vim.api.nvim_win_get_width(self.winid)
     self.session.tick = vim.api.nvim_buf_get_changedtick(self.session.buf)
     -- libuv timers run outside Neovim's main API context. schedule_wrap
     -- brings the next render back to a context where it can move the view.
@@ -235,7 +261,6 @@ function scroll:animate(duration, easing, frame)
     self.timer:start(math.max(1, math.min(delay, math.ceil(remaining))), 0, scheduled)
   end
   scheduled = vim.schedule_wrap(render)
-  self.frame = frame
   render()
 end
 

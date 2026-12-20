@@ -1,87 +1,78 @@
-local neoscroll = require("neoscroll")
 local mappings = {}
 local config = require("neoscroll.config")
+local modes = { "n", "x" }
 
-local function viewport(key, distance)
-  if vim.v.count == 0 then
-    return neoscroll.scroll(distance, { move_cursor = false, duration = 100 })
-  end
-  local keys = tostring(vim.v.count) .. vim.keycode(key)
-  require("neoscroll.view").move(keys, { move_cursor = false, duration = 100 }, key)
-end
-
-local function_mappings = {
-  ["<C-u>"] = function()
-    neoscroll.ctrl_u({ count = vim.v.count })
-  end,
-  ["<C-d>"] = function()
-    neoscroll.ctrl_d({ count = vim.v.count })
-  end,
-  ["<C-b>"] = function()
-    neoscroll.ctrl_b({ duration = 450, count = vim.v.count })
-  end,
-  ["<C-f>"] = function()
-    neoscroll.ctrl_f({ duration = 450, count = vim.v.count })
-  end,
-  ["<C-y>"] = function()
-    viewport("<C-y>", -0.1)
-  end,
-  ["<C-e>"] = function()
-    viewport("<C-e>", 0.1)
-  end,
-  zt = function()
-    neoscroll.zt({ count = vim.v.count })
-  end,
-  zz = function()
-    neoscroll.zz({ count = vim.v.count })
-  end,
-  zb = function()
-    neoscroll.zb({ count = vim.v.count })
-  end,
-  G = function()
-    neoscroll.G({ count = vim.v.count })
-  end,
-  gg = function()
-    neoscroll.gg({ count = vim.v.count })
-  end,
+-- Keep the key, motion and description together so setup and health checks
+-- agree on the complete set of supported bindings.
+local bindings = {
+  ["<C-u>"] = { name = "ctrl_u", desc = "Scroll half a page up" },
+  ["<C-d>"] = { name = "ctrl_d", desc = "Scroll half a page down" },
+  ["<C-b>"] = { name = "ctrl_b", duration = 450, desc = "Scroll one page back" },
+  ["<C-f>"] = { name = "ctrl_f", duration = 450, desc = "Scroll one page forward" },
+  ["<C-y>"] = { distance = -0.1, desc = "Scroll viewport up" },
+  ["<C-e>"] = { distance = 0.1, desc = "Scroll viewport down" },
+  zt = { name = "zt", desc = "Align cursor at top" },
+  zz = { name = "zz", desc = "Center cursor" },
+  zb = { name = "zb", desc = "Align cursor at bottom" },
+  G = { name = "G", desc = "Jump to last line" },
+  gg = { name = "gg", desc = "Jump to first line" },
 }
 
--- Resolve exclusions at keypress time. Buffer-local mappings always win,
--- and the native fallback must bypass this plugin's global mapping.
-local function with_fallback(key, motion)
+local function handler(key, binding)
   return function()
+    local neoscroll = require("neoscroll")
+    local count = vim.v.count
     if config.excluded(0) then
       neoscroll.stop()
-      local prefix = vim.v.count > 0 and tostring(vim.v.count) or ""
+      local prefix = count > 0 and tostring(count) or ""
       vim.cmd.normal({ bang = true, args = { prefix .. vim.keycode(key) } })
+    elseif binding.distance then
+      -- A count uses native viewport semantics. Uncounted keys use a
+      -- fraction of the current window's height.
+      local opts = { move_cursor = false, duration = 100 }
+      if count == 0 then
+        neoscroll.scroll(binding.distance, opts)
+      else
+        require("neoscroll.view").move(tostring(count) .. vim.keycode(key), opts, key)
+      end
     else
-      motion()
+      neoscroll[binding.name]({ count = count, duration = binding.duration })
     end
   end
 end
-for key, motion in pairs(function_mappings) do
-  function_mappings[key] = with_fallback(key, motion)
+
+local motions = { scroll = true, new_scroll = true }
+for key, binding in pairs(bindings) do
+  binding.callback = handler(key, binding)
+  if binding.name then
+    motions[binding.name] = true
+  end
 end
 
-local descriptions = {
-  ["<C-u>"] = "Scroll half a page up",
-  ["<C-d>"] = "Scroll half a page down",
-  ["<C-b>"] = "Scroll one page back",
-  ["<C-f>"] = "Scroll one page forward",
-  ["<C-y>"] = "Scroll viewport up",
-  ["<C-e>"] = "Scroll viewport down",
-  zt = "Align cursor at top",
-  zz = "Center cursor",
-  zb = "Align cursor at bottom",
-  gg = "Jump to first line",
-  G = "Jump to last line",
-}
+-- Legacy argument strings are trusted Lua from the user's configuration.
+-- Compile once, but evaluate window options such as vim.wo.scroll on each
+-- keypress. Resolve the motion by name without constructing an Ex command.
+function mappings.install_legacy(custom)
+  local callbacks = {}
+  for key, mapping in pairs(custom) do
+    local name, args = mapping[1], mapping[2]
+    assert(motions[name], "Unknown Neoscroll motion: " .. tostring(name))
+    local arguments =
+      assert(loadstring("return " .. table.concat(args, ", "), "Neoscroll arguments"))
+    callbacks[key] = function()
+      require("neoscroll")[name](arguments())
+    end
+  end
+  for key, callback in pairs(callbacks) do
+    vim.keymap.set(modes, key, callback, { silent = true })
+  end
+end
 
 function mappings.validate(keys)
   assert(type(keys) == "table" and vim.islist(keys), "mappings must be a list")
   for _, key in ipairs(keys) do
     assert(
-      function_mappings[key],
+      bindings[key],
       "Unknown Neoscroll mapping " .. tostring(key) .. ". See :help neoscroll-default-mappings"
     )
   end
@@ -90,30 +81,34 @@ end
 -- Track only global mappings. A local binding in the current buffer must
 -- neither conceal a global replacement nor get deleted during setup.
 local installed = {}
-local modes = { "n", "x" }
 
 function mappings.install(keys)
   local wanted = {}
   for _, key in ipairs(keys) do
     wanted[key] = true
   end
+  if vim.deep_equal(wanted, installed) then
+    return
+  end
   for _, mode in ipairs(modes) do
     local globals = {}
-    for _, map in ipairs(vim.api.nvim_get_keymap(mode)) do
-      globals[vim.keycode(map.lhs)] = map.callback
+    if next(installed) then
+      for _, map in ipairs(vim.api.nvim_get_keymap(mode)) do
+        globals[vim.keycode(map.lhs)] = map.callback
+      end
     end
     for key in pairs(installed) do
-      if not wanted[key] and globals[vim.keycode(key)] == function_mappings[key] then
+      if not wanted[key] and globals[vim.keycode(key)] == bindings[key].callback then
         vim.keymap.del(mode, key)
       end
     end
-    for _, key in ipairs(keys) do
+    for key in pairs(wanted) do
       if not installed[key] then
         vim.keymap.set(
           mode,
           key,
-          function_mappings[key],
-          { desc = "Neoscroll: " .. descriptions[key] }
+          bindings[key].callback,
+          { desc = "Neoscroll: " .. bindings[key].desc }
         )
       end
     end
@@ -122,7 +117,7 @@ function mappings.install(keys)
 end
 
 function mappings.owns(key, mode)
-  return vim.fn.maparg(key, mode, false, true).callback == function_mappings[key]
+  return vim.fn.maparg(key, mode, false, true).callback == bindings[key].callback
 end
 
 return mappings

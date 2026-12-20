@@ -24,6 +24,7 @@ describe("reconfiguring Neoscroll", function()
       { ignored_events = { "NotAnEvent" } },
       { duration_multiplier = -1 },
       { telescope_scroll_opts = { duration = "fast" } },
+      { telescope_scroll_opts = { speed = 1 } },
       { unknown = 3 },
       { mappings = { "wrong" } },
       { excluded_filetypes = "help" },
@@ -34,6 +35,26 @@ describe("reconfiguring Neoscroll", function()
       end)
       assert.is_true(require("neoscroll.config").opts.hide_cursor)
     end
+  end)
+
+  it("rejects invalid motion arguments before touching the view or current session", function()
+    assert.has_error(function()
+      n.setup(false)
+    end)
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.fn["repeat"]({ "text" }, 100))
+    n.scroll(5, { duration = 200 })
+    local view = vim.fn.winsaveview()
+    assert.has_error(function()
+      n.G({ winid = false })
+    end)
+    assert.has_error(function()
+      n.ctrl_d({ center = "false" })
+    end)
+    assert.has_error(function()
+      n.zz({ count = 30, half_win_duration = -1 })
+    end)
+    assert.same(view, vim.fn.winsaveview())
+    assert.is_true(n.stop())
   end)
 
   it("uses the canonical easing when both names are present", function()

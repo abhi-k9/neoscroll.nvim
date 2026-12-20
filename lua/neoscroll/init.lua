@@ -67,7 +67,9 @@ vim.api.nvim_create_autocmd("WinNewPre", {
     end
   end,
 })
-vim.api.nvim_create_autocmd({ "WinLeave", "InsertEnter", "BufWinLeave" }, {
+-- BufLeave runs in the window changing buffers. BufWinLeave can run in an
+-- unrelated focused window when a background preview is closed.
+vim.api.nvim_create_autocmd({ "WinLeave", "InsertEnter", "BufLeave" }, {
   group = teardown_group,
   callback = function()
     neoscroll.stop()
@@ -125,6 +127,7 @@ neoscroll.new_scroll = require("neoscroll.relative").move
 
 local function page(opts, direction, half)
   opts = vim.tbl_extend("force", opts or {}, { move_cursor = true })
+  settings.validate_motion(opts)
   local winid = opts.winid or 0
   if not window.can_move(winid) then
     return
@@ -142,7 +145,6 @@ local function page(opts, direction, half)
     end)
   end
   -- Native counted half pages also update the window's 'scroll' option.
-  settings.validate_motion(opts)
   local count = opts.count or 0
   if count > 0 or (half and (center or wrapped_page)) then
     local key = direction > 0 and "<C-f>" or "<C-b>"
@@ -177,6 +179,7 @@ end
 
 ---@class neoscroll.AlignOpts: neoscroll.MotionOpts
 ---@field count? integer Optional line to align.
+---@field duration? neoscroll.Duration Override distance-based alignment timing.
 ---@field half_win_duration? number Time in milliseconds for half a window of travel.
 
 local function align(command, opts, easing, info, winid)
@@ -244,17 +247,24 @@ end
 ---Telescope previewer callback. Copy the shared options before adding this
 ---picker's window ID so simultaneous pickers can target different previews.
 neoscroll.telescope_scroll_fn = function(self, direction)
-  if not (self.state and self.state.winid) then
+  local winid = self.state and self.state.winid
+  -- A preview must have its own concrete target. Zero selects the picker.
+  if not winid or winid == 0 or not vim.api.nvim_win_is_valid(winid) then
     return
   end
-  local opts = vim.tbl_extend("force", config.telescope_scroll_opts, { winid = self.state.winid })
+  if self.state.bufnr and vim.api.nvim_win_get_buf(winid) ~= self.state.bufnr then
+    return
+  end
+  local opts = vim.tbl_extend("force", config.telescope_scroll_opts, { winid = winid })
   neoscroll.scroll(direction, opts)
 end
 
 ---Apply configuration and install mappings and commands. See :help neoscroll-options.
 ---@param custom_opts? neoscroll.Config
 function neoscroll.setup(custom_opts)
-  custom_opts = custom_opts or {}
+  if custom_opts == nil then
+    custom_opts = {}
+  end
   local mappings = require("neoscroll.mappings")
   settings.set_options(custom_opts)
   mappings.install(config.mappings)

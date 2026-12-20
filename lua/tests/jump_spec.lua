@@ -18,6 +18,21 @@ describe("buffer jumps", function()
     assert.equals(1, vim.fn.line("."))
   end)
 
+  it("keeps jumping when redraw adjusts an intermediate view for scrolloff", function()
+    api.nvim_buf_set_lines(0, 0, -1, false, vim.fn["repeat"]({ "text" }, 500))
+    vim.wo.scrolloff = 999
+    vim.cmd("normal! 100Gzz")
+    neoscroll.G({ duration = 80 })
+    -- Headless Neovim normally skips the redraws a user sees between frames.
+    local finished = vim.wait(600, function()
+      vim.cmd.redraw()
+      return not neoscroll.is_scrolling()
+    end, 5)
+    vim.wo.scrolloff = -1
+    assert.is_true(finished)
+    assert.equals(500, vim.fn.line("."))
+  end)
+
   it("resolves counted mapped jumps and records the original jump position", function()
     api.nvim_buf_set_lines(0, 0, -1, false, vim.split(string.rep("  text\n", 5000), "\n"))
     vim.cmd("normal! 32G4l")

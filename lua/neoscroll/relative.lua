@@ -24,11 +24,22 @@ local function normal(keys)
   vim.cmd.normal({ bang = true, args = { keys } })
 end
 
+-- Keep the cursor on its original screen row within Neovim's scroll margin.
+-- Recompute the anchor when a split resizes between frames.
+local function cursor_anchor(data)
+  local half_window = math.max(1, math.floor(data.window_height / 2))
+  if data.scrolloff >= half_window then
+    return half_window
+  end
+  return math.max(
+    data.scrolloff + 1,
+    math.min(data.cursor_win_line, data.window_height - data.scrolloff)
+  )
+end
+
 -- Return the number of screen rows actually traversed. The frame owns
 -- window context and catches any native command error before teardown.
-local function advance(self, direction, scroll_window, scroll_cursor)
-  local before = vim.fn.winsaveview()
-  local row = vim.fn.winline()
+local function advance(before, geometry, anchor, direction, scroll_window, scroll_cursor)
   -- Scrolling the view can already displace the cursor. Measure its new
   -- row before using gj/gk to bring it back to the anchor.
   if scroll_window then
@@ -37,43 +48,22 @@ local function advance(self, direction, scroll_window, scroll_cursor)
   if scroll_cursor then
     local rows = 1
     if scroll_window then
-      rows = direction * (self.initial_cursor_win_line - vim.fn.winline())
+      rows = direction * (anchor - vim.fn.winline())
     end
     if rows > 0 then
       normal(tostring(rows) .. (direction > 0 and "gj" or "gk"))
     end
   end
   local after = vim.fn.winsaveview()
-  local cursor_moved = before.lnum ~= after.lnum
-    or before.col ~= after.col
-    or before.coladd ~= after.coladd
-  local view_moved = before.topline ~= after.topline
-    or before.skipcol ~= after.skipcol
-    or before.topfill ~= after.topfill
-  if not cursor_moved and not view_moved then
-    return 0
+  if window.cursor_moved(before, after) then
+    return 1, after
   end
-  -- A stationary cursor is a screen-row reference when a wrapped line or
-  -- virtual text moves through the viewport in a single native scroll.
-  if not cursor_moved then
-    return math.max(1, math.abs(vim.fn.winline() - row))
+  if not window.viewport_moved(before, after) then
+    return 0, after
   end
-  return 1
-end
-
----Apply one native scroll step and credit the displayed rows it traversed.
----@param lines_to_scroll integer
----@param scroll_window boolean
----@param scroll_cursor boolean
----@return boolean advanced False at a blocked motion or when the view and cursor both stayed put.
-local function step(self, lines_to_scroll, scroll_window, scroll_cursor)
-  local direction = lines_to_scroll > 0 and 1 or -1
-  local rows = advance(self, direction, scroll_window, scroll_cursor)
-  if rows == 0 then
-    return false
-  end
-  self.relative_line = self.relative_line + direction * math.min(rows, math.abs(lines_to_scroll))
-  return true
+  -- With a stationary cursor, its change in screen row measures how much
+  -- wrapped or virtual text passed through the viewport.
+  return math.max(1, math.abs(vim.fn.winline() - geometry.cursor_win_line)), after
 end
 
 ---@type neoscroll.ScrollOpts
@@ -116,40 +106,50 @@ local function move(lines, opts)
     scroll:tear_down()
     return
   end
-  -- Anchor the cursor to a screen row while the view moves. Near a margin,
-  -- use the row Neovim allows under 'scrolloff'.
   local data = window.get_data(winid)
-  local half_window = math.floor(data.window_height / 2)
-  if data.scrolloff >= half_window then
-    scroll.initial_cursor_win_line = half_window
-  elseif data.win_lines_above_cursor <= data.scrolloff then
-    scroll.initial_cursor_win_line = data.scrolloff + 1
-  elseif data.win_lines_below_cursor <= data.scrolloff then
-    scroll.initial_cursor_win_line = data.window_height - data.scrolloff
-  else
-    scroll.initial_cursor_win_line = data.cursor_win_line
-  end
   local origin = scroll.relative_line
   local distance = math.abs(scroll:lines_to_scroll())
   scroll.distance = distance
   -- A pre-hook may change the window geometry before the first frame.
   local initial = not config.pre_hook and data
+  local anchor
+  local direction = scroll:lines_to_scroll() > 0 and 1 or -1
   local function render_rows(progress, immediate)
     -- Move the first row immediately. Later frames catch up to elapsed time,
     -- yielding after 4 ms of row operations so input can run between batches.
     local due = math.min(distance, 1 + math.floor((distance - 1) * progress))
     local deadline = vim.uv.hrtime() + FRAME_BUDGET_NS
+    local before
+    if scroll.session.resized then
+      anchor = nil
+    end
     while math.abs(scroll.relative_line - origin) < due do
       local left = scroll:lines_to_scroll()
       -- Even within one frame, a single step can expose EOF or put the
       -- cursor inside 'scrolloff'. Recheck before issuing the next motion.
       local geometry = initial or window.get_data(0)
       initial = nil
+      anchor = anchor or cursor_anchor(geometry)
       local move_window, move_cursor =
         logic.who_scrolls(geometry, opts.move_cursor, left, opts.cursor_only)
-      if not (move_window or move_cursor) or not step(scroll, left, move_window, move_cursor) then
+      if not (move_window or move_cursor) then
         return false
       end
+      -- Within a batch the previous step's final view is the next step's
+      -- starting point. Re-read it after each yield to the editor.
+      local rows
+      rows, before = advance(
+        before or vim.fn.winsaveview(),
+        geometry,
+        anchor,
+        direction,
+        move_window,
+        move_cursor
+      )
+      if rows == 0 then
+        return false
+      end
+      scroll.relative_line = scroll.relative_line + direction * math.min(rows, math.abs(left))
       if not scroll.session or (not immediate and vim.uv.hrtime() >= deadline) then
         break
       end
@@ -164,8 +164,7 @@ local function move(lines, opts)
       return
     end
   end
-  -- Enter a background window once per frame. All the native steps and
-  -- geometry queries in that batch run in the same window context.
+  -- Run every native step in a batch within one window context.
   scroll:start(function(progress, immediate)
     return window.call(winid, function()
       return render_rows(progress, immediate)

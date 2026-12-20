@@ -1,11 +1,9 @@
 *neoscroll.txt*  Smooth scrolling for Neovim                       *neoscroll*
 
-Author: Carles Rafols i Belles
-
 ==============================================================================
 Getting started                *neoscroll-introduction* *neoscroll-quickstart*
 
-Neoscroll supports Neovim 0.12 and 0.13. The minimum version is 0.12.0.
+Neoscroll requires Neovim 0.12.0 or later.
 With the plugin on 'runtimepath', call setup from your init.lua. A lazy.nvim
 spec with `opts = {}` does this for you.
 >lua
@@ -20,7 +18,7 @@ mapping is active, use `:verbose nmap <C-d>`.
     Built-in keys and timings ........ |neoscroll-default-mappings|
     Lua API .......................... |neoscroll-functions|
     Configuration .................... |neoscroll-options|
-    Health and migration .......................... |neoscroll-health|
+    Health and migration ............. |neoscroll-health|
     Before and after a scroll ........ |neoscroll-hooks|
     Performance mode commands ........ |neoscroll-commands|
     Telescope buffer previews ........ |neoscroll-telescope_scroll_fn|
@@ -64,7 +62,7 @@ The functions below are available from `require("neoscroll")`. Animations run
 asynchronously by default. See |neoscroll-reduced_motion|.
 Use |neoscroll-hooks| for work that depends on completion. Entering Insert,
 Replace or Select mode, leaving the target window, editing, or moving the
-cursor independently can cancel a motion. Requests in Select mode leave the
+cursor or viewport can cancel a motion. Requests in Select mode leave the
 current selection alone.
 
 neoscroll.setup([{opts}])              *neoscroll.setup()* *neoscroll-setup()*
@@ -127,7 +125,7 @@ neoscroll.ctrl_f([{opts}])                                *neoscroll.ctrl_f()*
     native counted command followed by zz to determine the final view.
 >lua
     vim.keymap.set("n", "<leader>d", function()
-      require("neoscroll").ctrl_d({ center = true, duration = 180 })
+      require("neoscroll").ctrl_d({ center = true, count = vim.v.count })
     end, { desc = "Scroll down and center" })
 <
 neoscroll.zt({opts})                                          *neoscroll.zt()*
@@ -140,6 +138,8 @@ neoscroll.zb({opts})                                          *neoscroll.zb()*
       half_win_duration  Time for half a window of travel (default 250 ms).
                          For a 40-row window, moving 10 rows takes half
                          this duration.
+      duration           Override distance-based timing. A value of zero
+                         applies the alignment immediately.
       easing, info, winid
                          As in |neoscroll.scroll()|.
 >lua
@@ -264,8 +264,9 @@ excluded_buftypes                                *neoscroll-excluded_buftypes*
     Exclusions are checked against the target buffer at motion start.
 
 telescope_scroll_opts                        *neoscroll-telescope_scroll_opts*
-    Table, default { duration = 250 }. Options passed to |neoscroll.scroll()|
-    by |neoscroll-telescope_scroll_fn|. The previewer supplies winid.
+    Table, default { duration = 250 }. Accepts the options described in
+    |neoscroll.scroll()|. The previewer supplies winid. Unknown fields raise
+    an error during setup.
 
 ==============================================================================
 Hooks                                                        *neoscroll-hooks*
@@ -323,14 +324,16 @@ takes precedence over the global setting.
     :NeoscrollDisableGlobalePM and :NeoscrollDisablGlobalePM still work.
     An explicit performance_mode value in setup overrides the global command.
                                                   *:NeoscrollDisableGlobalePM*
+                                                  *:NeoscrollDisablGlobalePM*
 
 ==============================================================================
 Telescope                                      *neoscroll-telescope_scroll_fn*
 
 Pass `require("neoscroll").telescope_scroll_fn` as the scroll_fn field of
-Telescope's new_buffer_previewer(). The helper targets the preview window,
-leaving focus in the picker. Customize timing via
-|neoscroll-telescope_scroll_opts|. The README contains a complete picker.
+Telescope's new_buffer_previewer(). The helper skips requests when the
+preview is missing or shows a different buffer. Focus stays in the picker.
+Customize timing via |neoscroll-telescope_scroll_opts|. The README contains
+a complete picker.
 
 ==============================================================================
 Health and migration                                        *neoscroll-health*

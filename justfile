@@ -3,7 +3,7 @@ alias f := format
 
 # Run with Plenary available in your usual Neovim configuration.
 test:
-  nvim --headless -c "PlenaryBustedDirectory lua/tests {minimal_init = 'lua/tests/minimal_init.vim'}"
+  nvim --headless -i NONE -c "PlenaryBustedDirectory lua/tests {minimal_init = 'lua/tests/minimal_init.vim'}"
 
 benchmark:
   nvim --headless -i NONE -u NONE --cmd 'set rtp^=.' -l scripts/benchmark.lua

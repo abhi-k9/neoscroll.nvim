@@ -8,39 +8,45 @@ permissions:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install pinned Lua tooling
-        working-directory: ${{ runner.temp }}
         run: |
-          curl -fsSL --retry 3 https://github.com/JohnnyMorganz/StyLua/releases/download/v2.6.0/stylua-linux-x86_64.zip -o stylua.zip
+          mkdir -p "$RUNNER_TEMP/lua-tools"
+          cd "$RUNNER_TEMP/lua-tools"
+          curl -fsSL --retry 3 https://github.com/JohnnyMorganz/StyLua/releases/download/v2.7.0/stylua-linux-x86_64.zip -o stylua.zip
           curl -fsSL --retry 3 https://github.com/Kampfkarren/selene/releases/download/0.33.0/selene-0.33.0-linux.zip -o selene.zip
-          echo "a485f72bbfa22e4642e77a84b5edc2611a5cab7477b34e2e709dd8f78e919895  stylua.zip" | sha256sum --check
+          echo "0614b17b21f02f8ac6f39723c5a2f1920c3421ecefa4e5a79e0e7a871d821849  stylua.zip" | sha256sum --check
           echo "713a9c35758e51ca008a00f6fdc2bdfe36504a04212f06e63013fa5a6fe41168  selene.zip" | sha256sum --check
           unzip -q stylua.zip
           unzip -q selene.zip
           chmod +x stylua selene
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/lua-tools" >> "$GITHUB_PATH"
       - run: stylua --check lua scripts
       - run: selene lua scripts
 
   test:
     continue-on-error: ${{ matrix.neovim == 'nightly' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         neovim: [v0.12.0, v0.13.0, stable, nightly]
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      # Keep the test harness beside the plugin source at a revision that
-      # runs on the oldest Neovim in the matrix as well as on stable.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
           repository: nvim-lua/plenary.nvim
           ref: 74b06c6c75e4eeb3108ec01852001636d85a932b
           path: .deps/plenary.nvim
-      - uses: rhysd/action-setup-vim@febef33995d6649302e9d88dda81e071b68f16a7 # v1
+      - uses: rhysd/action-setup-vim@6bdd3f21930f4d3603cae241f2addd0df566dad8 # v1.6.2
         with:
           version: ${{ matrix.neovim }}
           neovim: true

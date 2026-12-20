@@ -44,7 +44,7 @@ local function move(keys, opts, kind)
     return
   end
 
-  if kind == "align" then
+  if kind == "align" and opts.duration == nil then
     -- Measure the effective screen-row change after Neovim has constrained
     -- the margin. Counted commands can also move to a distant buffer line.
     local height = vim.api.nvim_win_get_height(winid)
