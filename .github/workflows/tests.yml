@@ -30,12 +30,18 @@ jobs:
 
   test:
     continue-on-error: ${{ matrix.neovim == 'nightly' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         neovim: [v0.12.0, v0.13.0, stable, nightly]
+        include:
+          - os: windows-latest
+            neovim: stable
+          - os: macos-latest
+            neovim: stable
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,8 +57,9 @@ jobs:
           version: ${{ matrix.neovim }}
           neovim: true
       - name: Run Plenary specs
+        shell: bash
         run: |
-          nvim --version | head -1
+          nvim --version
           nvim --headless -i NONE -u NONE --cmd 'set rtp+=.deps/plenary.nvim' \
             -c 'runtime plugin/plenary.vim' \
             -c "PlenaryBustedDirectory lua/tests {minimal_init = 'lua/tests/minimal_init.vim'}"
