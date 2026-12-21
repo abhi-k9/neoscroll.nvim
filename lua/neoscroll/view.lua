@@ -1,10 +1,34 @@
--- Alignments, counted motions, centered or clipped half-pages and jumps
+-- Native pages, alignments, counted motions, clipped half-pages and jumps
 -- share this path because Neovim can compute their exact destination.
 local animations = require("neoscroll.scroll")
 local window = require("neoscroll.window")
 
 local function between(first, last, progress)
   return math.floor(first + (last - first) * progress + 0.5)
+end
+
+-- A closed fold may cover thousands of buffer lines but occupies one
+-- display row. Ask Neovim for the row containing each intermediate step.
+-- Limit the lookup so large counts never require walking the whole buffer.
+local function row_path(first, last, limit)
+  if first == last then
+    return
+  end
+  local low, high = math.min(first, last), math.max(first, last)
+  local range = { start_row = low - 1, end_row = high - 2, max_height = limit }
+  local height = vim.api.nvim_win_text_height(0, range).all
+  if height == high - low or height >= limit then
+    return
+  end
+  return function(progress)
+    local row = between(0, height, first == low and progress or 1 - progress)
+    if row == height then
+      return high
+    end
+    range.max_height = row + 1
+    return vim.api.nvim_win_text_height(0, range).end_row + 1
+  end,
+    height
 end
 
 -- Neovim adjusts partial characters and partial screen rows on redraw.
@@ -36,16 +60,16 @@ end
 ---@param keys string Native Normal-mode command with any count and translated control keys.
 ---@param opts neoscroll.ScrollOpts
 ---@param kind string Identifies motions that can reuse the active animation in this window.
----@param command? string Direction-specific key for centered half-pages.
+---@param command? string Specific key when different commands share a session.
 local function move(keys, opts, kind, command)
   local animation = animations.prepare(opts, kind)
   if not animation then
     return
   end
   local winid = animation.winid
-  local extend = animation.session and kind ~= "jump" and kind ~= "align"
+  local extend = animation.session and animation.kind ~= "jump" and animation.kind ~= "align"
   local function plan()
-    -- Plan centered keys in input order, including reversals. Neovim resolves
+    -- Plan page keys in input order, including reversals. Neovim resolves
     -- counts, folds and boundaries from the pending destination. The visible
     -- view is only the starting point of the next animation segment.
     local origin = vim.fn.winsaveview()
@@ -62,10 +86,16 @@ local function move(keys, opts, kind, command)
     if not ok then
       error(err)
     end
-    return { origin, destination, rows }
+    local views = { origin = origin, destination = destination, rows = rows }
+    if animation.kind == "page" then
+      local limit = 4 * vim.api.nvim_win_get_height(winid)
+      views.top, views.top_rows = row_path(origin.topline, destination.topline, limit)
+      views.cursor, views.cursor_rows = row_path(origin.lnum, destination.lnum, limit)
+    end
+    return views
   end
   local views = window.call(winid, plan)
-  local origin, destination = views[1], views[2]
+  local origin, destination = views.origin, views.destination
   if origin.lnum == destination.lnum and vim.deep_equal(origin, destination) then
     -- Opposite keys may cancel all travel before the first frame moves.
     animation:tear_down()
@@ -76,16 +106,30 @@ local function move(keys, opts, kind, command)
     -- Measure the effective screen-row change after Neovim has constrained
     -- the margin. Counted commands can also move to a distant buffer line.
     local height = vim.api.nvim_win_get_height(winid)
-    local distance = math.max(views[3], math.min(height, math.abs(destination.lnum - origin.lnum)))
+    local distance =
+      math.max(views.rows, math.min(height, math.abs(destination.lnum - origin.lnum)))
     opts.duration = (opts.half_win_duration or 250) * distance / (height / 2)
   end
-  animation.repeats = extend and animation.command == command and animation.repeats + 1 or 0
+  command = command or kind
+  local repeated = extend and kind ~= "align" and animation.command == command
+  animation.repeats = repeated and animation.repeats + 1 or 0
   animation.command = command
   animation.distance = math.max(
-    views[3],
-    math.abs(destination.lnum - origin.lnum),
-    math.abs(destination.topline - origin.topline)
+    views.rows,
+    views.cursor_rows or math.abs(destination.lnum - origin.lnum),
+    views.top_rows or math.abs(destination.topline - origin.topline)
   )
+  -- A screenful can travel within one wrapped line. Its buffer line and
+  -- cursor row may both stay fixed even as the clipped text changes.
+  if
+    animation.kind == "page"
+    and origin.topline == destination.topline
+    and origin.skipcol ~= destination.skipcol
+  then
+    local width = vim.api.nvim_win_get_width(winid)
+    local rows = math.ceil(math.abs(destination.skipcol - origin.skipcol) / width)
+    animation.distance = math.max(animation.distance, rows)
+  end
   animation.destination = destination
   animation.opts = opts
   local function render(progress)
@@ -98,6 +142,22 @@ local function move(keys, opts, kind, command)
         local view = {}
         for field, value in pairs(destination) do
           view[field] = between(origin[field], value, progress)
+        end
+        if views.top then
+          view.topline = views.top(progress)
+        end
+        if views.cursor then
+          view.lnum = views.cursor(progress)
+        end
+        if animation.kind == "page" and origin.topline ~= destination.topline then
+          -- A wrapped offset only belongs to the line it was saved on.
+          if origin.skipcol > 0 and view.lnum == origin.topline then
+            view.topline = origin.topline
+          elseif destination.skipcol > 0 and view.lnum == destination.topline then
+            view.topline = destination.topline
+          else
+            view.skipcol = 0
+          end
         end
         restore_frame(view, winid)
       end

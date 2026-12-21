@@ -41,7 +41,7 @@ milliseconds, before applying `duration_multiplier`.
 | Keys | Motion | Default timing |
 | --- | --- | --- |
 | `<C-u>` / `<C-d>` | Move up / down by the target window's `'scroll'` setting (usually half its height) | 250 ms |
-| `<C-b>` / `<C-f>` | Move up / down one window height | 450 ms |
+| `<C-b>` / `<C-f>` | Move one window height by default, or a [native page](#native-full-pages) | 450 ms |
 | `<C-y>` / `<C-e>` | Scroll the viewport up / down by 10% of its height | 100 ms |
 | `zt` / `zz` / `zb` | Place the cursor line near the top / center / bottom of the window | 250 ms per half-window of travel |
 
@@ -54,9 +54,38 @@ even for `zt` and `zb`. Repeating an alignment replaces its destination.
 **Counts use native Neovim semantics.** For example, `3<C-d>` moves three
 lines and sets the window's `scroll` option to 3 for subsequent half-pages.
 `2<C-f>` uses two native pages, `4<C-e>` scrolls four lines, and `42zz`
-centers line 42. Without counts, full pages use the window height and the
-viewport keys use the percentage above. The boundary settings apply to
-relative motions. Counted keys and centered half-pages use native destinations.
+centers line 42. The boundary settings apply to relative motions.
+
+### Native full pages
+
+Set `native_full_page = true` to animate the destination Neovim chooses for
+`<C-f>` and `<C-b>`. On a plain page, two rows usually remain visible from
+the previous page. Neovim also chooses the cursor position, which depends
+on the direction, `scrolloff`, folds, wrapping and the window size.
+
+```lua
+require("neoscroll").setup({
+  mappings = { "<C-f>", "<C-b>", "<C-d>", "<C-u>", "zt", "zz", "zb" },
+  native_full_page = true,
+  center_half_page = true,
+  duration = function(ctx) return math.min(155, 10 * ctx.distance) end,
+  easing = function(t) return (1 - math.cos(math.pi * t)) / 2 end,
+})
+```
+
+This list leaves `<C-e>` and `<C-y>` to Neovim. With the default mapping
+list you only need to set `native_full_page`. The option also applies to
+`ctrl_f()` and `ctrl_b()`. It defaults to `false` to preserve the historical
+window-height motion. Counts such as `2<C-f>` use native pages either way.
+
+With both options enabled, full pages and centered half-pages share the
+pending view in each window. For example, `<C-f><C-b>` can restore the
+original viewport with the cursor on a different row. Pressing `zz`, `zt`
+or `zb` during a page aligns the pending cursor. Switching commands resets
+repeat acceleration. Explicit cancellation discards the pending view.
+
+The mapping requests 450 ms. A duration callback can shorten that time or
+return zero for immediate movement. A per-call curve overrides global easing.
 
 ### Repeating and reversing centered half-pages
 
@@ -119,6 +148,7 @@ require("neoscroll").setup({
   respect_scrolloff = false,
   cursor_scrolls_alone = true,
   center_half_page = false,
+  native_full_page = false,
   reduced_motion = false,
   repeat_acceleration = 0.25,
   duration_multiplier = 1.0,
@@ -136,9 +166,9 @@ require("neoscroll").setup({
 
 ### Timing callbacks
 
-Repeating a relative or centered page scroll in the same direction adds 25%
-to playback speed, up to twice the initial speed. Set `repeat_acceleration = 0` to disable that
-speed increase. For a consistent speed across differently sized windows,
+Repeating a relative scroll or the same page command adds 25% to playback
+speed, up to twice the initial speed. Set `repeat_acceleration = 0` to disable
+that increase. For a consistent speed across differently sized windows,
 compute the duration from the requested distance. This example takes about
 six milliseconds per row, bounded between 60 and 300 milliseconds.
 
@@ -253,8 +283,14 @@ explicitly or `require("neoscroll").is_scrolling(winid)` to check another window
 Moving the cursor or viewport manually, editing text, or leaving the target
 window also interrupts the animation.
 An interruption discards the pending destination. The next motion starts
-from the resulting view. Switching between centered and relative scrolling
+from the resulting view. Switching between native and relative scrolling
 also starts a new motion.
+
+Native destinations are computed when a key arrives. Resizing or changing
+folds can reflow that view. With narrow, wrapped text containing tabs and
+wide characters, Neovim can report a different cursor screen row after
+restoring its own saved view. The plugin restores the saved byte column,
+preferred column and viewport.
 
 Immediate motions run hooks and skip intermediate frames. Very large relative
 motions can occupy the editor until they finish. Use `gg` or `G` for long jumps.
@@ -306,10 +342,10 @@ nvim -u NONE -i NONE --cmd 'set rtp^=.' -c 'lua require("neoscroll").setup()' RE
    to move the viewport, the cursor, or both. If the last line is already on
    screen, for example, the cursor may still have room to move.
    [Row movement](lua/neoscroll/relative.lua) · [Window measurements](lua/neoscroll/window.lua) · [Boundary rules](lua/neoscroll/logic.lua)
-3. For alignment, counted keys, centered half-pages and jumps, Neovim can
+3. For alignment, counted keys, native pages and jumps, Neovim can
    compute the destination. The plugin saves it, restores the starting view,
-   and animates between them. Both centered directions share one pending
-   view per window. An extension replaces the frame callback, so a queued
+   and animates between them. Native pages share one pending view per
+   window. An extension replaces the frame callback, so a queued
    callback from the old frame can safely exit. Both paths use one timer
    and release temporary editor settings when the animation ends.
    [Native destinations](lua/neoscroll/view.lua) · [Timing](lua/neoscroll/timing.lua) · [Frames](lua/neoscroll/scroll.lua) · [Editor state](lua/neoscroll/state.lua)
@@ -344,6 +380,9 @@ usual Neovim configuration, `just test` also runs the full suite.
 - `reversal_spec.lua` controls easing progress and callback order. It compares
   the complete view, selection and `scroll` with sequential native commands.
 - `center_spec.lua` checks intermediate character and wrapped-row boundaries.
+- `page_spec.lua` compares mixed input with unmapped commands, including
+  counts, folds and reversals. `page_ui_spec.lua` sends keys to an embedded
+  Neovim UI and checks the painted rows at controlled easing values.
 - `window_target_spec.lua` checks split windows, Telescope targets, and cleanup.
 - `animation_spec.lua` runs `option_set.lua` in a separate Neovim process
   to exercise cancellation from option callbacks after startup.

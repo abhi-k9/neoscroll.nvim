@@ -32,7 +32,7 @@ are in milliseconds before applying |neoscroll-duration_multiplier|.
 
     Keys             Motion in the target window                    Timing ~
     CTRL-U / CTRL-D  Move up / down by 'scroll' (usually half)      250 ms
-    CTRL-B / CTRL-F  Move up / down one window height               450 ms
+    CTRL-B / CTRL-F  Move one window height or a native page        450 ms
     CTRL-Y / CTRL-E  Scroll the viewport up / down by 10%           100 ms
     zt / zz / zb     Align near the top / center / bottom           250 ms¹
 
@@ -52,7 +52,8 @@ Use `mappings = {}` to define all your own keys. Use "x" for Visual mode.
 Counts follow native commands. For example, 3 CTRL-D moves three lines and
 sets 'scroll' to 3 for the next half-page. 2 CTRL-F uses two native pages,
 3 CTRL-E scrolls three lines, and 42zz centers line 42. Without counts,
-CTRL-B/F move one window height and CTRL-Y/E move 10% of its height.
+CTRL-B/F move one window height by default. See |neoscroll-native_full_page|.
+CTRL-Y/E move 10% of the window height without a count.
 Built-in mappings pass |v:count|. In a custom mapping, pass count explicitly
 to page, alignment and jump helpers. A zero count means no prefix.
 
@@ -116,10 +117,12 @@ neoscroll.ctrl_u([{opts}])                                *neoscroll.ctrl_u()*
 neoscroll.ctrl_d([{opts}])                                *neoscroll.ctrl_d()*
 neoscroll.ctrl_b([{opts}])                                *neoscroll.ctrl_b()*
 neoscroll.ctrl_f([{opts}])                                *neoscroll.ctrl_f()*
-    ctrl_u/d use the target window's 'scroll' setting. ctrl_b/f use its full
-    height. All four accept count, duration, easing, winid and
-    info as in |neoscroll.scroll()|. The helper default is 250 ms. The
-    built-in CTRL-B and CTRL-F mappings explicitly request 450 ms.
+    ctrl_u/d use the target window's 'scroll' setting. ctrl_b/f use one
+    window height by default. See |neoscroll-native_full_page|. All four
+    accept count, duration, easing, winid and info as in |neoscroll.scroll()|.
+    The helpers request 250 ms by default. The built-in CTRL-B and CTRL-F
+    mappings request 450 ms. This value reaches |neoscroll-duration| as
+    ctx.duration. Return zero to finish immediately.
 
     For ctrl_u/d, set `center = true` or `false` to override the global
     |neoscroll-center_half_page| for one motion. Centered half-pages use the
@@ -179,9 +182,30 @@ center_half_page                                  *neoscroll-center_half_page*
     and 7 CTRL-U it is 7. Folds, wrapping and buffer boundaries can make the
     two directions asymmetric. Neovim computes each step in order.
 
-    |neoscroll.stop()|, manual navigation and switching to a different motion
-    type discard the pending view. A later press starts from the visible
-    position. See |neoscroll.ctrl_d()|.
+    |neoscroll.stop()|, manual navigation and switching to relative scrolling
+    discard the pending view. A later press starts from the visible position.
+
+native_full_page                                  *neoscroll-native_full_page*
+    Boolean, default false. Enable native |CTRL-F| and |CTRL-B| destinations
+    for the mappings and Lua helpers. Without this option, uncounted full
+    pages keep the historical relative motion by one window height. Counted
+    pages always follow Neovim. A full-page count does not set 'scroll'.
+>lua
+    require("neoscroll").setup({
+      native_full_page = true,
+      center_half_page = true,
+    })
+<
+    Native full pages usually overlap by two rows. Neovim chooses the cursor
+    and viewport using the current window, folds, wrapping and 'scrolloff'.
+    No centering command is appended. Opposite pages may restore the viewport
+    while placing the cursor on a different row.
+
+    Each full or centered half-page extends the pending destination, even on
+    reversal. A following zt, zz or zb aligns that pending cursor. The same
+    timer and hook pair cover the sequence. Changing commands resets repeat
+    acceleration. Interruption discards the target. Changes to folds or window
+    size may reflow a destination calculated before the change.
 
 reduced_motion                                      *neoscroll-reduced_motion*
     Boolean, default false. Apply the final motion in the current call with

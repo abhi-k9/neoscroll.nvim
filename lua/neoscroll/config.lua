@@ -20,6 +20,7 @@ local timing = require("neoscroll.timing")
 ---@field respect_scrolloff? boolean Stop cursor movement at the scrolloff margin near buffer boundaries.
 ---@field cursor_scrolls_alone? boolean Let the cursor continue after the viewport stops.
 ---@field center_half_page? boolean Center the destination of CTRL-D and CTRL-U.
+---@field native_full_page? boolean Let Neovim resolve uncounted CTRL-F and CTRL-B.
 ---@field excluded_filetypes? string[] Use native mappings for these filetypes.
 ---@field excluded_buftypes? string[] Use native mappings for these buffer types.
 ---@field reduced_motion? boolean Complete motions synchronously without intermediate frames.
@@ -39,6 +40,7 @@ config.default_options = {
   respect_scrolloff = false,
   cursor_scrolls_alone = true,
   center_half_page = false,
+  native_full_page = false,
   reduced_motion = false,
   excluded_filetypes = {},
   excluded_buftypes = {},
