@@ -31,13 +31,20 @@ function scroll.prepare(opts, kind)
   end
   local motion = active[winid]
   if motion then
-    if
-      motion:valid()
-      and motion.kind == kind
-      and motion.opts.move_cursor == opts.move_cursor
-      and motion.opts.cursor_only == opts.cursor_only
-    then
-      return motion
+    if motion:valid() then
+      -- An alignment after a native page places the pending cursor, even
+      -- if the visible cursor hasn't reached its new line yet.
+      if motion.kind == "page" and kind == "align" then
+        opts.move_cursor = true
+        return motion
+      end
+      if
+        motion.kind == kind
+        and motion.opts.move_cursor == opts.move_cursor
+        and motion.opts.cursor_only == opts.cursor_only
+      then
+        return motion
+      end
     end
     local buf = vim.api.nvim_win_get_buf(winid)
     motion:tear_down()
@@ -250,7 +257,11 @@ function scroll:animate(duration, easing, frame)
     self.session.tick = vim.api.nvim_buf_get_changedtick(self.session.buf)
     -- libuv timers run outside Neovim's main API context. schedule_wrap
     -- brings the next render back to a context where it can move the view.
-    local remaining = duration - (vim.uv.hrtime() - start) / 1e6
+    local now = vim.uv.hrtime()
+    if self.kind == "page" then
+      self.session.page_frame = now
+    end
+    local remaining = duration - (now - start) / 1e6
     local delay = FRAME_MS
     if not self.kind and curve == "linear" and self.distance > 1 then
       -- A two-row scroll has only one frame left. Sleep until the next
@@ -261,6 +272,19 @@ function scroll:animate(duration, easing, frame)
     self.timer:start(math.max(1, math.min(delay, math.ceil(remaining))), 0, scheduled)
   end
   scheduled = vim.schedule_wrap(render)
+  -- Faster-than-frame page repeats must not keep postponing the first
+  -- visible step. Carry only the time since the last frame into the new
+  -- segment. A reversal or a different key starts its own easing curve.
+  local previous = self.session.page_frame
+  if previous and self.repeats > 0 then
+    local elapsed = (start - previous) / 1e6
+    start = math.max(previous, start - FRAME_MS * 1e6)
+    local wait = math.min(FRAME_MS, duration) - elapsed
+    if wait > 0 then
+      self.timer:start(math.ceil(wait), 0, scheduled)
+      return
+    end
+  end
   render()
 end
 

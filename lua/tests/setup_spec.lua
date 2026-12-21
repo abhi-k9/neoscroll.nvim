@@ -21,6 +21,7 @@ describe("reconfiguring Neoscroll", function()
     n.setup({ hide_cursor = true, mappings = {} })
     for _, opts in ipairs({
       { easing = "snie" },
+      { native_full_page = "yes" },
       { ignored_events = { "NotAnEvent" } },
       { duration_multiplier = -1 },
       { telescope_scroll_opts = { duration = "fast" } },

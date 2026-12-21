@@ -146,17 +146,19 @@ local function page(opts, direction, half)
   end
   -- Native counted half pages also update the window's 'scroll' option.
   local count = opts.count or 0
-  if count > 0 or (half and (center or wrapped_page)) then
+  local native_full = not half and config.native_full_page
+  if count > 0 or native_full or (half and (center or wrapped_page)) then
     local key = direction > 0 and "<C-f>" or "<C-b>"
     if half then
       key = direction > 0 and "<C-d>" or "<C-u>"
     end
     local suffix = half and center and "zz" or ""
     local keys = (count > 0 and tostring(count) or "") .. vim.keycode(key) .. suffix
-    -- Both centered directions share a destination. Keep the specific key
-    -- for timing callbacks and for detecting a change of direction.
-    if suffix ~= "" then
-      require("neoscroll.view").move(keys, opts, "centered", key .. suffix)
+    -- Group the two native page sizes so mixed presses share one target.
+    -- Keep the actual command for timing and repeat acceleration.
+    if native_full or suffix ~= "" then
+      local group = config.native_full_page and "page" or "centered"
+      require("neoscroll.view").move(keys, opts, group, key .. suffix)
     else
       require("neoscroll.view").move(keys, opts, key)
     end
